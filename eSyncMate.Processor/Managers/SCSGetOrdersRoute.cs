@@ -113,24 +113,11 @@ namespace eSyncMate.Processor.Managers
             //    return "Order processing route is not setup.";
             //}
 
-            string routeName = string.Empty;
-
-            if (customerName == "TAR6266P")
-            {
-                routeName = "Target - Get Orders";
-            }
-            else if (customerName == "TAR6266PAH")
-            {
-                routeName = "Target SEI - Get Orders";
-            }
-            else
+            // Task 00011 [P2-02]: the customer's Target Get Orders route by route type (before: a route name per customer id,
+            // so only TAR6266P and TAR6266PAH could be re-processed)
+            if (string.IsNullOrWhiteSpace(customerName) || !route.GetObject("TypeId", (int)RouteTypesEnum.SCSGetOrders, "CustomerName", customerName).IsSuccess)
             {
                 return $"No route configured for customer: {customerName}";
-            }
-
-            if (!route.GetObject("Name", routeName, "CustomerName", customerName).IsSuccess)
-            {
-                return "Order processing route is not setup.";
             }
 
             if (route.Status.ToUpper() == "IN-ACTIVE")

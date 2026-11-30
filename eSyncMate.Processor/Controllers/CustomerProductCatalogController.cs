@@ -1575,20 +1575,27 @@ namespace eSyncMate.Processor.Controllers
 
                 this._logger.LogDebug($"[{l_Me.ReflectedType.Name}.{l_Me.Name}] - Building search criteria.");
 
-                if (customerID == "TAR6266PAH")
+                // Task 00011 [P2-02]: the customer's bulk item price route (type SCSBulkItemPrices). The two ApplicationSettings
+                // tags that named the route per customer id stay as the fallback.
+                RouteLookup.Found? l_PriceRoute = RouteLookup.Find(CommonUtils.ConnectionString, customerID, (int)RouteTypesEnum.SCSBulkItemPrices);
+
+                if (l_PriceRoute == null)
                 {
-                    l_SettingName = "BulkUpdatePricesFromCustomerPortal_TAR6266PAH";
-                }
-                else if (customerID == "TAR6266P")
-                {
-                    l_SettingName = "RouteExecutePriceData";
+                    if (customerID == "TAR6266PAH")
+                    {
+                        l_SettingName = "BulkUpdatePricesFromCustomerPortal_TAR6266PAH";
+                    }
+                    else if (customerID == "TAR6266P")
+                    {
+                        l_SettingName = "RouteExecutePriceData";
+                    }
+
+                    l_Data = PublicFunctions.GetDataFromApplicationSettings(l_SettingName, CommonUtils.ConnectionString);
                 }
 
-                l_Data = PublicFunctions.GetDataFromApplicationSettings(l_SettingName, CommonUtils.ConnectionString);
-
-                if (l_Data.Rows.Count > 0)
+                if (l_PriceRoute != null || l_Data.Rows.Count > 0)
                 {
-                    RouteID = Convert.ToInt32(l_Data.Rows[0]["TagValue"]);
+                    RouteID = l_PriceRoute?.RouteId ?? Convert.ToInt32(l_Data.Rows[0]["TagValue"]);
 
                     RouteEngine l_Engine = new RouteEngine(this._config);
 

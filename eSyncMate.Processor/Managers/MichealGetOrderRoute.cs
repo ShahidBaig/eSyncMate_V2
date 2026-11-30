@@ -144,22 +144,13 @@ namespace eSyncMate.Processor.Managers
         {
             int userNo = 1;
             Routes route = new Routes();
-            string routeName = string.Empty;
-
             route.UseConnection(CommonUtils.ConnectionString);
 
-            if (customerName == "WAL4001MP")
-            {
-                routeName = "Get Orders from Customer Portal";
-            }
-            else
+            // Task 00011 [P2-02]: the customer's Michaels Get Orders route by route type. Before, the check asked for the Walmart
+            // customer id WAL4001MP (copy-paste), so a Michaels order was never found.
+            if (string.IsNullOrWhiteSpace(customerName) || !route.GetObject("TypeId", (int)RouteTypesEnum.MichealGetOrders, "CustomerName", customerName).IsSuccess)
             {
                 return $"No route configured for customer: {customerName}";
-            }
-
-            if (!route.GetObject("Name", routeName, "CustomerName", customerName).IsSuccess)
-            {
-                return "Order processing route is not setup.";
             }
 
             //if (!route.GetObject("Name", "Get Orders").IsSuccess)

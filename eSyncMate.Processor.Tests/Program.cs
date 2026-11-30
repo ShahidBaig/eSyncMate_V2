@@ -34,6 +34,7 @@ FeedTableTests();
 FieldMappingTests();
 SettingsAndPriceRuleTests();
 await TargetSellerTests();
+RouteLookupTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -429,6 +430,76 @@ async Task TargetSellerTests()
         && (HeaderOf(l_Sei, "x-api-key") != HeaderOf(l_Safavieh, "x-api-key") || HeaderOf(l_Sei, "x-seller-token") != HeaderOf(l_Safavieh, "x-seller-token")));
     Check("a customer without a Target Get Orders route (MAC0149M) gets no connector, so no Target call", TargetSellerApi.GetConnector(l_ConnectionString, "MAC0149M") == null);
     Check("an unknown customer gets no connector", TargetSellerApi.GetConnector(l_ConnectionString, "NO-SUCH-CUSTOMER") == null);
+}
+
+// ── Task 00011 [P2-02]: routes found by customer + route type instead of customer-id lists (dev database, read only) ──
+void RouteLookupTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P2-02] RouteLookup: route of a customer by route type ==");
+
+    // brand of the Target items (no database needed)
+    Check("brand: parameter 'brand' of the source connector wins", eSyncMate.Processor.Managers.DownloadTargetItemsRoute.BrandOf(new ConnectorDataModel { CustomerID = "TAR6266P", Parmeters = new List<Parameter> { new Parameter { Name = "Brand", Value = " Augusta " } } }) == "Augusta");
+    Check("brand without parameter: TAR6266PAH = SEI (former rule)", eSyncMate.Processor.Managers.DownloadTargetItemsRoute.BrandOf(new ConnectorDataModel { CustomerID = "TAR6266PAH" }) == "SEI");
+    Check("brand without parameter: any other customer = Safavieh (former rule)", eSyncMate.Processor.Managers.DownloadTargetItemsRoute.BrandOf(new ConnectorDataModel { CustomerID = "TAR6266P" }) == "Safavieh");
+
+    string l_ConnectionString;
+
+    try { l_ConnectionString = Golden.DevConnection(); }
+    catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
+
+    using System.Data.SqlClient.SqlConnection l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+
+    l_Connection.Open();
+
+    string? Text(string sql)
+    {
+        using System.Data.SqlClient.SqlCommand l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        object? l_Value = l_Command.ExecuteScalar();
+        return l_Value == null || l_Value is DBNull ? null : Convert.ToString(l_Value);
+    }
+
+    int? IdOf(string customer, RouteTypesEnum type) => eSyncMate.DB.Entities.RouteLookup.Find(l_ConnectionString, customer, (int)type)?.RouteId;
+
+    // re-process (ACKERROR): the routes the former code found by name are the ones found by type now
+    Check("TAR6266P: Target Get Orders by type = the route named 'Target - Get Orders'",
+        IdOf("TAR6266P", RouteTypesEnum.SCSGetOrders)?.ToString() == Text("SELECT Id FROM Routes WHERE Name = 'Target - Get Orders' AND CustomerName = 'TAR6266P'"));
+    Check("TAR6266PAH: Target Get Orders by type = the route named 'Target SEI - Get Orders'",
+        IdOf("TAR6266PAH", RouteTypesEnum.SCSGetOrders)?.ToString() == Text("SELECT Id FROM Routes WHERE Name = 'Target SEI - Get Orders' AND CustomerName = 'TAR6266PAH'"));
+    Check("MIC1300MP: Michaels Get Orders is found now (the former check asked for WAL4001MP)", IdOf("MIC1300MP", RouteTypesEnum.MichealGetOrders) != null);
+    Check("MAC0149M has no Target or Michaels Get Orders route", IdOf("MAC0149M", RouteTypesEnum.SCSGetOrders) == null && IdOf("MAC0149M", RouteTypesEnum.MichealGetOrders) == null);
+
+    // portal price upload: the route by type = the route the two ApplicationSettings tags name
+    Check("TAR6266P: bulk price route by type = ApplicationSettings RouteExecutePriceData",
+        IdOf("TAR6266P", RouteTypesEnum.SCSBulkItemPrices)?.ToString() == Text("SELECT TOP 1 TagValue FROM ApplicationSettings WHERE TagName = 'RouteExecutePriceData'"));
+    Check("TAR6266PAH: bulk price route by type = ApplicationSettings BulkUpdatePricesFromCustomerPortal_TAR6266PAH",
+        IdOf("TAR6266PAH", RouteTypesEnum.SCSBulkItemPrices)?.ToString() == Text("SELECT TOP 1 TagValue FROM ApplicationSettings WHERE TagName = 'BulkUpdatePricesFromCustomerPortal_TAR6266PAH'"));
+
+    // ASN re-send: for every customer the new lookup gives the ASN route type the former SQL gave
+    int[] l_AsnTypes = { (int)RouteTypesEnum.ASNShipmentNotification, (int)RouteTypesEnum.WalmartASNShipmentNotification, (int)RouteTypesEnum.MacysASNShipmentNotification,
+                         (int)RouteTypesEnum.LowesASNShipmentNotification, (int)RouteTypesEnum.AmazonASNShipmentNotification, (int)RouteTypesEnum.KnotASNShipmentNotification,
+                         (int)RouteTypesEnum.MichealASNShipmentNotification };
+    string l_In = string.Join(",", l_AsnTypes);
+    List<string> l_Customers = new List<string>();
+
+    using (System.Data.SqlClient.SqlCommand l_Command = new System.Data.SqlClient.SqlCommand("SELECT ERPCustomerID FROM Customers WHERE ERPCustomerID NOT IN ('eSyncMate', 'SPARS Customer')", l_Connection))
+    using (System.Data.SqlClient.SqlDataReader l_Reader = l_Command.ExecuteReader())
+        while (l_Reader.Read()) l_Customers.Add(l_Reader.GetString(0));
+
+    List<string> l_Diff = new List<string>();
+
+    foreach (string l_Customer in l_Customers)
+    {
+        string l_Old = Text($"SELECT TOP 1 TypeId FROM Routes WHERE CustomerName = '{l_Customer}' AND TypeId IN ({l_In})") ?? "0";
+        int l_New = l_AsnTypes.FirstOrDefault(t => eSyncMate.DB.Entities.RouteLookup.Find(l_ConnectionString, l_Customer, t) != null);
+
+        if (l_Old != l_New.ToString())
+            l_Diff.Add($"{l_Customer}: {l_Old} -> {l_New}");
+    }
+
+    Check($"ASN route type per customer: new lookup = former SQL ({l_Customers.Count} customers)", l_Diff.Count == 0, string.Join(", ", l_Diff));
+    Check("a customer id with SQL in it is only a value", eSyncMate.DB.Entities.RouteLookup.Find(l_ConnectionString, "x' OR '1'='1", (int)RouteTypesEnum.SCSGetOrders) == null);
+    Check("order 9900009 belongs to WAL4001MPCA (customer of an order)", eSyncMate.DB.Entities.RouteLookup.CustomerOfOrder(l_ConnectionString, 9900009) == "WAL4001MPCA");
 }
 
 // ── Task 00011 [P2-03]: Amazon token per customer, marketplace / seller id from the connector ──────────────────

@@ -1319,9 +1319,14 @@ namespace eSyncMate.Processor.Controllers
 
             if (Status == "ACKERROR")
             {
+                // Task 00011 [P2-02]: the customer's own Get Orders route type decides (before: Walmart, everything else Target)
                 if (WalmartGetOrdersRoute.IsWalmartCustomer(CustomerName))
                 {
                     result = WalmartGetOrdersRoute.ExecuteSingle(_config, OrderId, CustomerName, OrderNumber);
+                }
+                else if (RouteLookup.Find(CommonUtils.ConnectionString, CustomerName, (int)RouteTypesEnum.MichealGetOrders) != null)
+                {
+                    result = MichealGetOrderRoute.ExecuteSingle(_config, OrderId, CustomerName, OrderNumber);
                 }
                 else
                 {
@@ -1446,15 +1451,9 @@ namespace eSyncMate.Processor.Controllers
                 (int)RouteTypesEnum.MichealASNShipmentNotification
             });
 
-            int l_AsnType = 0;
-            DBConnector l_Conn = new DBConnector(CommonUtils.ConnectionString);
-            DataTable l_Dt = new DataTable();
-            l_Conn.GetData($"SELECT TOP 1 TypeId FROM Routes WHERE CustomerName = '{CustomerName}' AND TypeId IN ({l_AsnTypeList})", ref l_Dt);
-            if (l_Dt.Rows.Count > 0)
-            {
-                l_AsnType = Convert.ToInt32(l_Dt.Rows[0]["TypeId"]);
-            }
-            l_Dt.Dispose();
+            // Task 00011 [P2-02]: the customer's ASN route type, looked up with parameters (before: SQL built from the customer text)
+            int l_AsnType = l_AsnTypeList.Split(',').Select(s => Convert.ToInt32(s.Trim()))
+                .FirstOrDefault(t => RouteLookup.Find(CommonUtils.ConnectionString, CustomerName, t) != null);
 
             // Step 2 — re-send the ASN to the marketplace via the matching partner route.
             string sendResult;

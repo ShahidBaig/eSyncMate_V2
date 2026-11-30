@@ -184,3 +184,19 @@ Then the API of this branch. The API also runs when none of them is applied.
 - **Still needed (ops)**: the Target API key and seller token are in the Git history; rotate them with Target.
 - Not tested against Target itself (that would call the live marketplace). Proof: a fake Target server (path, method, body,
   headers) and the dev connectors (each Target customer resolves to its own seller).
+
+## Stage 3 - P2-02 routes by customer + route type (2026-11-30)
+
+- `SCSGetOrders.ExecuteSingle` (Orders screen, re-process an ACKERROR order): finds the customer's Target Get Orders route by
+  type 20, not by a route name per customer id.
+- `MichealGetOrderRoute.ExecuteSingle`: by type 59. The former check asked for the Walmart id WAL4001MP (copy-paste), so it never
+  worked. `OrdersController.ReprocessOrder` now sends a Michaels customer there (before, every non-Walmart customer went to the
+  Target code and got "No route configured"). The Michaels retry re-sends the order confirmation, exactly like the Walmart one.
+- `OrdersController` ASN re-send: the ASN route type is looked up with parameters (before: SQL built from the customer text).
+- `WalmartGetOrdersRoute.IsWalmartCustomer`: the WAL4001MP shortcut removed (the route-type check covers it).
+- `CustomerProductCatalogController.processCustomerProductPricesData` (portal price upload): the customer's bulk price route
+  (type 32). The two ApplicationSettings tags stay as the fallback; on dev both point at the same routes as the lookup.
+- `DownloadTargetItemsRoute`: brand from parameter `brand` of the route's source connector; without it the former rule
+  (TAR6266PAH = SEI, others = Safavieh). To use it for a new Target brand: add the parameter on the connector in
+  Setup > Connectors. No data change is needed for the two existing customers.
+- Remaining customer-id literals in the Processor: only these two documented fallbacks and comments.

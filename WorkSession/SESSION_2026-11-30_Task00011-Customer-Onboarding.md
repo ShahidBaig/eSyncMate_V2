@@ -227,5 +227,16 @@ Analyse the lead's two documents and produce one final development plan for revi
   MAC0149M and unknown customers to none.
 - **Not done**: no live Target call (by rule). Key rotation is an ops action for the lead.
 
+### Step 17: Stage 3 - P2-02 route lookup by customer + route type
+- **Files**: `SCSGetOrdersRoute.cs`, `MichealGetOrderRoute.cs`, `WalmartGetOrdersRoute.cs`, `Controllers/OrdersController.cs`,
+  `Controllers/CustomerProductCatalogController.cs`, `DownloadTargetItemsRoute.cs` (new public `BrandOf`).
+- **Behaviour change (intended)**: ACKERROR re-process of a Michaels order now runs the Michaels retry (re-sends the order
+  confirmation, same pattern as Walmart) instead of "No route configured".
+- **Tests**: 12 new (82 in total, all PASS): brand parameter + fallback; Target routes by type = the former routes by name;
+  Michaels route found; bulk price route by type = the two ApplicationSettings tags; ASN route type for all 12 dev customers =
+  former SQL; SQL text in a customer id is a value; customer of order 9900009.
+- **Builds**: Processor, RouteWorker. **Browser**: Orders screen loads on the new build. No re-process / price upload was clicked
+  (they call live marketplaces).
+
 ## Summary
 (fill at the end)

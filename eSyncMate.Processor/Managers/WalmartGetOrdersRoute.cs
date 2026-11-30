@@ -130,9 +130,6 @@ namespace eSyncMate.Processor.Managers
             if (string.IsNullOrWhiteSpace(customerName))
                 return false;
 
-            if (customerName == "WAL4001MP")
-                return true;
-
             Routes route = new Routes();
             route.UseConnection(CommonUtils.ConnectionString);
 

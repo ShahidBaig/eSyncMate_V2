@@ -94,7 +94,7 @@ namespace eSyncMate.Processor.Managers
 
                     dataTable = new DataTable();
 
-                    GetAlItems(l_DestinationConnector, "", route.Id, ref dataTable, ref l_CustomerProductCatalogPricesDT, l_SourceConnector.CustomerID);
+                    GetAlItems(l_DestinationConnector, "", route.Id, ref dataTable, ref l_CustomerProductCatalogPricesDT, l_SourceConnector.CustomerID, BrandOf(l_SourceConnector));
 
                     //if (dataTable.Rows.Count > 0)
                     //{
@@ -265,7 +265,19 @@ namespace eSyncMate.Processor.Managers
             }
         }
 
-        static DataTable GetAlItems(ConnectorDataModel connector,string ItemTypeID,int Id,ref DataTable l_data,ref DataTable l_ProductCatalogData, string CustomerID)
+        // Task 00011 [P2-02]: brand of the customer's items = parameter "brand" of the route's source connector. Without it the
+        // former rule applies (TAR6266PAH = SEI, every other customer = Safavieh).
+        public static string BrandOf(ConnectorDataModel? sourceConnector)
+        {
+            string? l_Brand = sourceConnector?.Parmeters?.FirstOrDefault(p => string.Equals(p?.Name, "brand", StringComparison.OrdinalIgnoreCase))?.Value?.Trim();
+
+            if (!string.IsNullOrEmpty(l_Brand))
+                return l_Brand;
+
+            return sourceConnector?.CustomerID == "TAR6266PAH" ? "SEI" : "Safavieh";
+        }
+
+        static DataTable GetAlItems(ConnectorDataModel connector,string ItemTypeID,int Id,ref DataTable l_data,ref DataTable l_ProductCatalogData, string CustomerID, string brand)
         {
             string after_id = string.Empty;
             StringBuilder data = new StringBuilder();
@@ -299,7 +311,7 @@ namespace eSyncMate.Processor.Managers
                     {
                         foreach (TargetItems item in items)
                         {
-                            AddToDataTable(l_data, item, Id, l_ProductCatalogData ,CustomerID);
+                            AddToDataTable(l_data, item, Id, l_ProductCatalogData ,CustomerID, brand);
                         }
                     }
 
@@ -386,17 +398,11 @@ namespace eSyncMate.Processor.Managers
             }
         }
 
-        static void AddToDataTable(DataTable table, TargetItems item, int Id,DataTable l_DT, string CustomerID)
+        static void AddToDataTable(DataTable table, TargetItems item, int Id,DataTable l_DT, string CustomerID, string brand)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
 
             DataRow row = table.NewRow();
-
-            var brand = "Safavieh";
-            if (CustomerID == "TAR6266PAH")
-            {
-                brand = "SEI";
-            }
 
             row["Brand"] = brand;
             row["ItemID"] = item.external_id ;
