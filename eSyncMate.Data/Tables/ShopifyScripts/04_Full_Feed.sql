@@ -25,14 +25,14 @@ DECLARE @Prefix              NVARCHAR(100) = 'Shopify';
 --- SPARS (ERP) REST endpoint - copy from any existing SPARS connector
 DECLARE @SparsBaseUrl        NVARCHAR(500) = '';   -- client ERP (same for every partner) 'https://api.safavieh.com/SPARS.API/api/service/'
 DECLARE @SparsConsumerKey    NVARCHAR(500) = 'eMS';
-DECLARE @SparsConsumerSecret NVARCHAR(500) = ''; -- @SparsConsumerSecret <secret>'
+DECLARE @SparsConsumerSecret NVARCHAR(500) = ''; -- @SparsConsumerSecret 07453D34-6A64-431A-939A-7AC666338427'
 DECLARE @SparsFullInvUrl     NVARCHAR(200) = 'full-inventory-feed';
 
 DECLARE @FullFeedTime        VARCHAR(10)   = '06:45';        -- Daily, server time
 
 --- eSyncMate DB of "<P> - eSyncMate Inventory feed" (same string as script 03)
 ---   blank = keep the connection copied from "<P> - WHSW Inventory Get Data" (script 03)
-DECLARE @DbConnectionString  NVARCHAR(500) = '';   -- client eSyncMate DB = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=<password>;'
+DECLARE @DbConnectionString  NVARCHAR(500) = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=eSyncMate786$$$;';   -- client eSyncMate DB
 /*==============================================================================*/
 
 BEGIN TRY

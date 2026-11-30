@@ -31,7 +31,7 @@ DECLARE @Prefix              NVARCHAR(100)  = 'Shopify';         -- connector / 
 
 --- eSyncMate DB - same string the other eSyncMate SQL connectors use
 ---   format: Server=<server>,<port>;Database=ESYNCMATE;UID=<user>;PWD=<password>;
-DECLARE @DbConnectionString  NVARCHAR(500)  = '';   -- client eSyncMate DB DECLARE @DbConnectionString  NVARCHAR(500)  = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=<password>;';
+DECLARE @DbConnectionString  NVARCHAR(500)  = '';   -- client eSyncMate DB DECLARE @DbConnectionString  NVARCHAR(500)  = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=eSyncMate786$$$;';
 
 --- Shopify store + app
 --- REQUIRED, left empty on purpose so a re-run can never point this customer at another store / app

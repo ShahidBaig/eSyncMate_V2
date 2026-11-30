@@ -22,7 +22,7 @@ DECLARE @RepeatMinutes INT           = 20;
 
 --- eSyncMate DB of "<P> - eSyncMate Create ASNs" (same string as script 03)
 ---   blank = keep the connection copied from "<P> - WHSW Inventory Get Data" (script 03)
-DECLARE @DbConnectionString NVARCHAR(500) = '';   -- client eSyncMate DB = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=<password>;'
+DECLARE @DbConnectionString NVARCHAR(500) = '';   -- client eSyncMate DB = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=eSyncMate786$$$;'
 /*==============================================================================*/
 
 BEGIN TRY
