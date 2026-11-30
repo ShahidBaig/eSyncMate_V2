@@ -23,12 +23,16 @@ DECLARE @ErpCustomerID       NVARCHAR(50)  = 'WKE1000';   -- same as scripts 02 
 DECLARE @Prefix              NVARCHAR(100) = 'Shopify';
 
 --- SPARS (ERP) REST endpoint - copy from any existing SPARS connector
-DECLARE @SparsBaseUrl        NVARCHAR(500) = '';            -- e.g. https://<host>/SPARS.API/api/service/
-DECLARE @SparsConsumerKey    NVARCHAR(500) = '';
-DECLARE @SparsConsumerSecret NVARCHAR(500) = '';
+DECLARE @SparsBaseUrl        NVARCHAR(500) = '';   -- client ERP (same for every partner) 'https://api.safavieh.com/SPARS.API/api/service/'
+DECLARE @SparsConsumerKey    NVARCHAR(500) = 'eMS';
+DECLARE @SparsConsumerSecret NVARCHAR(500) = ''; -- @SparsConsumerSecret <secret>'
 DECLARE @SparsFullInvUrl     NVARCHAR(200) = 'full-inventory-feed';
 
 DECLARE @FullFeedTime        VARCHAR(10)   = '06:45';        -- Daily, server time
+
+--- eSyncMate DB of "<P> - eSyncMate Inventory feed" (same string as script 03)
+---   blank = keep the connection copied from "<P> - WHSW Inventory Get Data" (script 03)
+DECLARE @DbConnectionString  NVARCHAR(500) = '';   -- client eSyncMate DB = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=<password>;'
 /*==============================================================================*/
 
 BEGIN TRY
@@ -42,6 +46,10 @@ BEGIN TRY
     IF @PartnerId IS NULL OR @PgEsync IS NULL THROW 51501, 'Customer / partner groups missing. Run script 02 first.', 1;
     IF @SqlFrom IS NULL THROW 51502, 'Connector "<P> - WHSW Inventory Get Data" missing. Run script 03 first.', 1;
     IF ISJSON(@SqlFrom) = 0 THROW 51503, '"<P> - WHSW Inventory Get Data" is encrypted (saved from Setup > Connectors). Create "<P> - eSyncMate Inventory feed" by hand.', 1;
+
+    -- the connection typed in CONFIG wins over the copied one
+    IF LTRIM(RTRIM(ISNULL(@DbConnectionString, ''))) <> ''
+        SET @SqlFrom = JSON_MODIFY(@SqlFrom, '$.ConnectionString', @DbConnectionString);
 
     -- values go in through JSON_MODIFY, which escapes them
     -- Method GET: SPARS full-inventory-feed / differential-inventory-feed answer a POST with HTTP 405

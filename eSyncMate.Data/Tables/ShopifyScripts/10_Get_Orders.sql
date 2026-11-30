@@ -35,7 +35,7 @@ DECLARE @RepeatMinutes INT            = 5;
 --- eSyncMate DB for "<P> - eSyncMate Data Connection" (where the orders are saved)
 ---   format: Server=<server>,<port>;Database=ESYNCMATE;UID=<user>;PWD=<password>;
 ---   blank = copy the connection of "<P> - WHSW Inventory Get Data" (script 03)
-DECLARE @DbConnectionString NVARCHAR(500) = '';
+DECLARE @DbConnectionString NVARCHAR(500) = '';   -- client eSyncMate DB  = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=<password>;'
 /*==============================================================================*/
 
 BEGIN TRY

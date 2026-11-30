@@ -31,17 +31,20 @@ DECLARE @Prefix              NVARCHAR(100)  = 'Shopify';         -- connector / 
 
 --- eSyncMate DB - same string the other eSyncMate SQL connectors use
 ---   format: Server=<server>,<port>;Database=ESYNCMATE;UID=<user>;PWD=<password>;
-DECLARE @DbConnectionString  NVARCHAR(500)  = '';
+DECLARE @DbConnectionString  NVARCHAR(500)  = '';   -- client eSyncMate DB DECLARE @DbConnectionString  NVARCHAR(500)  = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=<password>;';
 
 --- Shopify store + app
 --- REQUIRED, left empty on purpose so a re-run can never point this customer at another store / app
 ---   dev was: esyncmate-dev-store.myshopify.com / 2878ddf0df5aeb8e4839b6392e701d02
---- DEMO VALUES (2026-11-11): the eSoftage demo store and its app "eSyncMate Connector".
---- TEMPORARY - replace @ShopDomain / @ClientId with the client's own store and app, then run 03, 10, 13, 15 and 17 again
---- (they copy this connector). Until then nobody saves a Shopify connector in Setup > Connectors (saving encrypts it).
-DECLARE @ShopDomain          NVARCHAR(200)  = 'esyncmate-dev-store.myshopify.com';  -- client: e.g. walker-edison.myshopify.com
+--- CLIENT STORE (2026-11-12): walker-edison.myshopify.com (Walker Edison, Shopify Plus), given by the client.
+--- @ClientId is EMPTY on purpose: the client's app does not exist yet (Dev Dashboard organisation "Walker Edison
+--- Furniture Co", no apps on 2026-11-12). The script stops until it is filled, so the demo app can never be paired
+--- with the client's store. After filling it, run 03, 10, 13, 15 and 17 again (they copy this connector).
+--- Until then nobody saves a Shopify connector in Setup > Connectors (saving encrypts it).
+---   demo store was: esyncmate-dev-store.myshopify.com / app "eSyncMate Connector" 2878ddf0df5aeb8e4839b6392e701d02
+DECLARE @ShopDomain          NVARCHAR(200)  = 'walker-edison.myshopify.com';        -- client store
 DECLARE @ApiVersion          NVARCHAR(20)   = '2026-10';
-DECLARE @ClientId            NVARCHAR(200)  = '2878ddf0df5aeb8e4839b6392e701d02';   -- the app's Client ID (Dev Dashboard > app > Settings)
+DECLARE @ClientId            NVARCHAR(200)  = '';                                   -- the client app's Client ID (Dev Dashboard > app > Settings)
 DECLARE @ClientSecret        NVARCHAR(500)  = '';                                   -- fill here or in the UI (blank keeps the stored one)
 /*==============================================================================*/
 

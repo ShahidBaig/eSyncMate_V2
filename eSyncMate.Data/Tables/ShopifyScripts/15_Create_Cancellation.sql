@@ -34,6 +34,10 @@ DECLARE @NotifyCustomer VARCHAR(5)  = 'false';   -- true: Shopify e-mails the cu
 DECLARE @Restock        VARCHAR(5)  = 'true';    -- true: the cancelled units go back into Shopify stock
 DECLARE @Refund         VARCHAR(5)  = 'false';   -- whole-order cancel only: true = refund to the original payment method
 DECLARE @Reason         VARCHAR(20) = 'OTHER';   -- CUSTOMER / DECLINED / FRAUD / INVENTORY / OTHER / STAFF
+
+--- eSyncMate DB of "<P> - eSyncMate Cancel Lines" (same string as script 03)
+---   blank = keep the connection copied from "<P> - WHSW Inventory Get Data" (script 03)
+DECLARE @DbConnectionString NVARCHAR(500) = '';   -- client eSyncMate DB = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=<password>;';
 /*==============================================================================*/
 
 BEGIN TRY
@@ -51,6 +55,10 @@ BEGIN TRY
     IF @SqlFrom IS NULL OR @ShopFrom IS NULL THROW 51552, 'Connectors "<P> - WHSW Inventory Get Data" / "<P> - WHSW Inventory Upload" missing. Run script 03 first.', 1;
     IF ISJSON(@SqlFrom) = 0 OR ISJSON(@ShopFrom) = 0
         THROW 51553, 'A connector this script copies from is encrypted (saved from Setup > Connectors). Create the 2 connectors by hand (see MANUAL FALLBACK).', 1;
+
+    -- the connection typed in CONFIG wins over the copied one
+    IF LTRIM(RTRIM(ISNULL(@DbConnectionString, ''))) <> ''
+        SET @SqlFrom = JSON_MODIFY(@SqlFrom, '$.ConnectionString', @DbConnectionString);
 
     DECLARE @CancelParams NVARCHAR(MAX) = '[{"Name":"notifyCustomer","Value":""},{"Name":"restock","Value":""},{"Name":"refund","Value":""},{"Name":"reason","Value":""}]';
 

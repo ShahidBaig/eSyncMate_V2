@@ -19,6 +19,10 @@ SET NOCOUNT ON;
 DECLARE @ErpCustomerID NVARCHAR(50)  = 'WKE1000';   -- same as scripts 02 / 03 / 04
 DECLARE @Prefix        NVARCHAR(100) = 'Shopify';
 DECLARE @RepeatMinutes INT           = 20;
+
+--- eSyncMate DB of "<P> - eSyncMate Create ASNs" (same string as script 03)
+---   blank = keep the connection copied from "<P> - WHSW Inventory Get Data" (script 03)
+DECLARE @DbConnectionString NVARCHAR(500) = '';   -- client eSyncMate DB = 'Server=192.168.0.44,7100;Database=ESYNCMATE;UID=esyncmate;PWD=<password>;'
 /*==============================================================================*/
 
 BEGIN TRY
@@ -34,6 +38,10 @@ BEGIN TRY
     IF @SparsFrom IS NULL THROW 51532, 'Connector "<P> - SPARS Full Inventory Feed" missing. Run script 04 first.', 1;
     IF ISJSON(@SqlFrom) = 0 OR ISJSON(@SparsFrom) = 0
         THROW 51533, 'A connector this script copies from is encrypted (saved from Setup > Connectors). Create the 2 connectors by hand.', 1;
+
+    -- the connection typed in CONFIG wins over the copied one
+    IF LTRIM(RTRIM(ISNULL(@DbConnectionString, ''))) <> ''
+        SET @SqlFrom = JSON_MODIFY(@SqlFrom, '$.ConnectionString', @DbConnectionString);
 
     DECLARE @c TABLE (Seq INT, Nm NVARCHAR(200), TypeId INT, Payload NVARCHAR(MAX));
 
