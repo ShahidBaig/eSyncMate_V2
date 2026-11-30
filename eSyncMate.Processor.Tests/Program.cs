@@ -32,6 +32,7 @@ await AmazonTokenTests();
 MarketplaceTests();
 FeedTableTests();
 FieldMappingTests();
+SettingsAndPriceRuleTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -196,6 +197,135 @@ void FieldMappingTests()
     }
 
     Check("after the rollback AMA1006 gets the marketplace rows again", Rows(null, "AMA1006") == l_Amazon);
+}
+
+// ── Task 00011 [P1-05]: Amazon seller id from CustomerSettings; price auto-approve by marketplace flag (dev database, rolled back) ──
+void SettingsAndPriceRuleTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P1-05] CustomerSettings (Amazon seller id) and Sp_ProductPrices by marketplace flag ==");
+
+    string l_ConnectionString;
+
+    try { l_ConnectionString = Golden.DevConnection(); }
+    catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
+
+    using System.Data.SqlClient.SqlConnection l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+
+    l_Connection.Open();
+
+    object? Scalar(System.Data.SqlClient.SqlTransaction? transaction, string sql)
+    {
+        using System.Data.SqlClient.SqlCommand l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection, transaction) { CommandTimeout = 300 };
+        return l_Command.ExecuteScalar();
+    }
+
+    string Lines(System.Data.SqlClient.SqlTransaction? transaction, string sql)
+    {
+        using System.Data.SqlClient.SqlCommand l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection, transaction) { CommandTimeout = 300 };
+        using System.Data.SqlClient.SqlDataReader l_Reader = l_Command.ExecuteReader();
+
+        List<string> l_Lines = new List<string>();
+
+        do
+        {
+            while (l_Reader.Read())
+                l_Lines.Add(string.Join("|", Enumerable.Range(0, l_Reader.FieldCount).Select(i => l_Reader.IsDBNull(i) ? "<NULL>" : Convert.ToString(l_Reader.GetValue(i)))));
+        }
+        while (l_Reader.NextResult());
+
+        return string.Join(" ; ", l_Lines);
+    }
+
+    if (Scalar(null, "SELECT OBJECT_ID('dbo.ZDB_OB_06_Definitions')") is DBNull)
+    {
+        Console.WriteLine("SKIP  OB_06_CustomerSettings_PriceRule.sql is not applied on this database");
+        return;
+    }
+
+    const string l_SellerOf = "DECLARE @r TABLE (s VARCHAR(100)); INSERT INTO @r EXEC dbo.Sp_GetAmazonSellerId '{0}'; SELECT s FROM @r";
+
+    using System.Data.SqlClient.SqlTransaction l_Transaction = l_Connection.BeginTransaction();
+
+    try
+    {
+        // ---- seller id ----
+        Check("AMA1006: seller id comes from the setting", (string?)Scalar(l_Transaction, string.Format(l_SellerOf, "AMA1006")) == "AAFU50LW1NJ5N");
+
+        Scalar(l_Transaction, "UPDATE dbo.CustomerSettings SET SettingValue = 'CHANGED-ID' WHERE CustomerID = 'AMA1006' AND SettingKey = 'amazon.sellerId'");
+        Check("a changed setting is what the procedure returns", (string?)Scalar(l_Transaction, string.Format(l_SellerOf, "AMA1006")) == "CHANGED-ID");
+
+        Scalar(l_Transaction, "DELETE FROM dbo.CustomerSettings WHERE CustomerID = 'AMA1006' AND SettingKey = 'amazon.sellerId'");
+        Check("without a setting the former id of the procedure still applies", (string?)Scalar(l_Transaction, string.Format(l_SellerOf, "AMA1006")) == "AAFU50LW1NJ5N");
+
+        Scalar(l_Transaction, "INSERT INTO dbo.CustomerSettings (CustomerID, SettingKey, SettingValue) VALUES ('ZZNEWAMZ', 'amazon.sellerId', 'NEW-SELLER')");
+        Check("a new Amazon customer needs a setting row only", (string?)Scalar(l_Transaction, string.Format(l_SellerOf, "ZZNEWAMZ")) == "NEW-SELLER");
+
+        // ---- price procedure: the saved former definition against the new one, on the same mock data ----
+        string l_Old = (string)Scalar(l_Transaction, "SELECT TOP 1 Definition FROM dbo.ZDB_OB_06_Definitions WHERE ObjectName = 'Sp_ProductPrices' ORDER BY Id")!;
+        int l_At = l_Old.IndexOf("PROCEDURE", StringComparison.OrdinalIgnoreCase);
+
+        l_Old = "CREATE " + l_Old.Substring(l_At).Replace("[dbo].[Sp_ProductPrices]", "[dbo].[Sp_ProductPrices_FormerCopy]");
+        Scalar(l_Transaction, l_Old);
+
+        (string Name, string Customer, string Setup)[] l_Cases =
+        {
+            ("auto-approve customer, new items", "MAC0149M", ""),
+            ("auto-approve customer, one item already priced", "LOW2221MP",
+                "INSERT INTO CustomerProductCatalogPrices (CustomerID, ItemId, ProductID, Status) VALUES ('LOW2221MP', 'ZZOB06-1', 'P1', 'APPROVED'); INSERT INTO SCS_ProductPrices (ItemID, ListPrice, MapPrice, OffPrice, CustomerID, SyncStatus, Id, CreatedDate, CreatedBy) VALUES ('ZZOB06-1', '1', '1', '1', 'LOW2221MP', 'SYNCED', 'P1', '2026-01-01', 1);"),
+            ("auto-approve customer Knot", "KNO8068", ""),
+            ("auto-approve customer Michaels", "MIC1300MP", ""),
+            ("normal customer, item unknown -> refused", "TAR6266P", ""),
+            ("normal customer, items known, one waiting", "WAL4001MP",
+                "INSERT INTO CustomerProductCatalogPrices (CustomerID, ItemId, ProductID, Status) VALUES ('WAL4001MP', 'ZZOB06-1', 'P1', 'APPROVED'), ('WAL4001MP', 'ZZOB06-2', 'P2', 'APPROVED'); INSERT INTO SCS_ProductPrices (ItemID, ListPrice, MapPrice, OffPrice, CustomerID, SyncStatus, Id, CreatedDate, CreatedBy) VALUES ('ZZOB06-1', '1', '1', '1', 'WAL4001MP', 'NEW', 'P1', '2026-01-01', 1);"),
+            ("normal customer Amazon, items known", "AMA1005",
+                "INSERT INTO CustomerProductCatalogPrices (CustomerID, ItemId, ProductID, Status) VALUES ('AMA1005', 'ZZOB06-1', 'P1', 'APPROVED'), ('AMA1005', 'ZZOB06-2', 'P2', 'APPROVED');"),
+        };
+
+        string Run(string procedure, string customer, string setup)
+        {
+            l_Transaction.Save("price_case");
+
+            try
+            {
+                Scalar(l_Transaction, "DELETE FROM Temp_SCS_ProductPrices WHERE CustomerID = '" + customer + "'; " + setup
+                    + " INSERT INTO Temp_SCS_ProductPrices (ItemID, ListPrice, MapPrice, OffPrice, ID, CustomerID) VALUES ('ZZOB06-1', '10.00', '9.00', '8.00', 'P1', '" + customer + "'), ('ZZOB06-2', '20.00', '19.00', '18.00', 'P2', '" + customer + "');");
+
+                return Lines(l_Transaction, "EXEC " + procedure + " @p_CustomerID = '" + customer + "', @p_UserNo = 1;"
+                    + " SELECT 'PRICE', ItemID, ListPrice, MapPrice, OffPrice, SyncStatus, Id FROM SCS_ProductPrices WHERE CustomerID = '" + customer + "' AND ItemID LIKE 'ZZOB06%' ORDER BY ItemID;"
+                    + " SELECT 'CATALOG', ItemId, ProductID, Status FROM CustomerProductCatalogPrices WHERE CustomerID = '" + customer + "' AND ItemId LIKE 'ZZOB06%' ORDER BY ItemId;"
+                    + " SELECT 'TEMP-LEFT', COUNT(*) FROM Temp_SCS_ProductPrices WHERE CustomerID = '" + customer + "';");
+            }
+            finally
+            {
+                l_Transaction.Rollback("price_case");
+            }
+        }
+
+        foreach (var l_Case in l_Cases)
+        {
+            string l_Former = Run("dbo.Sp_ProductPrices_FormerCopy", l_Case.Customer, l_Case.Setup);
+            string l_New = Run("dbo.Sp_ProductPrices", l_Case.Customer, l_Case.Setup);
+
+            Check($"Sp_ProductPrices {l_Case.Customer}: {l_Case.Name} - same as the former procedure",
+                l_Former == l_New && l_Former.Length > 0, l_Former == l_New ? l_New.Split(" ; ")[0] : "FORMER " + l_Former + "  NEW " + l_New);
+        }
+
+        // a customer that exists nowhere: the marketplace flag alone decides
+        Scalar(l_Transaction, "INSERT INTO Customers (Id, Name, ERPCustomerID, Marketplace, CreatedBy) VALUES (990097, 'ZZNEWKNOT', 'ZZNEWKNOT', 'P1-05 TEST', 1); UPDATE Customers SET MarketplaceCode = 'KNOT' WHERE Id = 990097;");
+
+        string l_NewKnot = Run("dbo.Sp_ProductPrices", "ZZNEWKNOT", "");
+
+        Check("a new Knot customer is auto-approved without a procedure change",
+            l_NewKnot.Contains("PRICE|ZZOB06-1|10.00|9.00|8.00|APPROVED") && l_NewKnot.Contains("CATALOG|ZZOB06-2|P2|APPROVED"), l_NewKnot);
+    }
+    finally
+    {
+        l_Transaction.Rollback();
+    }
+
+    Check("after the rollback: no test settings, prices or procedure copy left",
+        Convert.ToInt32(Scalar(null, "SELECT (SELECT COUNT(*) FROM dbo.CustomerSettings WHERE SettingValue IN ('CHANGED-ID', 'NEW-SELLER')) + (SELECT COUNT(*) FROM SCS_ProductPrices WHERE ItemID LIKE 'ZZOB06%') + (SELECT COUNT(*) FROM CustomerProductCatalogPrices WHERE ItemId LIKE 'ZZOB06%') + (SELECT COUNT(*) FROM Temp_SCS_ProductPrices WHERE ItemID LIKE 'ZZOB06%') + CASE WHEN OBJECT_ID('dbo.Sp_ProductPrices_FormerCopy') IS NULL THEN 0 ELSE 1 END + ABS((SELECT COUNT(*) FROM dbo.CustomerSettings WHERE SettingKey = 'amazon.sellerId') - 4)")) == 0);
 }
 
 // ── Task 00011 [P2-03]: Amazon token per customer, marketplace / seller id from the connector ──────────────────

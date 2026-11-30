@@ -32,10 +32,10 @@ INSERT INTO @Market (Code, Name, ShipNodeTable, AsnShape, AutoApprovePrices)
 VALUES ('AMAZON',     N'Amazon',           'TargetPlusShipNodes', 'AMAZON',       0),
        ('WALMART',    N'Walmart',          'WalmartShipNodes',    'WALMART',      0),
        ('TARGETPLUS', N'Target Plus',      'TargetPlusShipNodes', 'TARGETPLUS',   0),
-       ('LOWES',      N'Lowe''s (Mirakl)', 'TargetPlusShipNodes', 'MIRAKL_BASIC', 0),
-       ('KNOT',       N'Knot (Mirakl)',    'TargetPlusShipNodes', 'KNOT',         0),
-       ('MACYS',      N'Macy''s (Mirakl)', 'TargetPlusShipNodes', 'MIRAKL_BASIC', 1),   -- prices auto-approved today (Sp_ProductPrices)
-       ('MICHAELS',   N'Michaels',         'TargetPlusShipNodes', 'MICHAELS',     0),
+       ('LOWES',      N'Lowe''s (Mirakl)', 'TargetPlusShipNodes', 'MIRAKL_BASIC', 1),
+       ('KNOT',       N'Knot (Mirakl)',    'TargetPlusShipNodes', 'KNOT',         1),
+       ('MACYS',      N'Macy''s (Mirakl)', 'TargetPlusShipNodes', 'MIRAKL_BASIC', 1),   -- prices are auto-approved for Macy's, Lowe's, Knot and Michaels today (Sp_ProductPrices customer list)
+       ('MICHAELS',   N'Michaels',         'TargetPlusShipNodes', 'MICHAELS',     1),
        ('SHOPIFY',    N'Shopify',          'TargetPlusShipNodes', 'SHOPIFY',      0);
 
 DECLARE @Cust TABLE (ERPCustomerID VARCHAR(50) PRIMARY KEY, Code VARCHAR(30));

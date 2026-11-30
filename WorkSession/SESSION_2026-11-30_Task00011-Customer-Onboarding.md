@@ -14,7 +14,8 @@ Analyse the lead's two documents and produce one final development plan for revi
 - [ ] User / lead answer the five decisions
 - [x] Stage 0: P2-03 Amazon token done; P0-00 needs no change (client already has the branches)
 - [x] Stage 1: P0-00..P0-04 done (decision sheet waits for the lead's sign-off)
-- [ ] RouteExecutionLog table at the client; then Stage 2 (P1 database clean-up)
+- [x] Stage 2 (P1-01..P1-05 database clean-up) done on dev; OB_01..OB_06 not at the client yet
+- [ ] Stage 3 (P2-01 Target credentials, P2-02 route lookup, P2-04 forced test run, P2-05 small fixes)
 
 ## Progress Log
 
@@ -201,6 +202,19 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Tests**: 9 new checks (45 in total, all PASS). **Browser**: Orders screen, dev order 9900009 (WAL4001MPCA, had no mapping
   rows): the order dialog shows Ship Date 3/11/2025 = the payload value computed in SQL. Dialog closed without saving.
 - Not at the client yet.
+
+### Step 15: Stage 2 - P1-05 customer settings (Amazon seller id) and price auto-approve by marketplace
+- **Finding**: the client's procedures differ from the lead's description. Sp_ProductPrices auto-approves four customers
+  (MAC0149M, LOW2221MP, MIC1300MP, KNO8068); Sp_SCS_GetProductCatalog has no customer id / exclusion list. So: flag = 1 for
+  MACYS, LOWES, MICHAELS, KNOT; no CustomerItemExclusions table.
+- **Script**: `OB_06_CustomerSettings_PriceRule.sql` (+Verify, +Revert), generated from the client texts. `OB_01_Marketplaces.sql`
+  seed corrected (three more flags).
+- **Dev**: dry run (all customers "OK - same"), apply, verify (20 OK rows), revert, apply again. Revert failed once (comment with
+  the word ALTER above the saved procedure; nothing changed) and was fixed to search backwards from the procedure name.
+- **Tests**: 13 new checks (58 in total, all PASS): seller id from the setting / changed setting / fallback / new customer;
+  Sp_ProductPrices former copy vs new on the same mock data for 7 cases; a new Knot customer is auto-approved by the flag.
+  Golden compare + legacy = NO DIFFERENCES. **Browser**: Product Prices screen loads.
+- **Stage 2 (P1-01..P1-05) complete on dev.** Nothing of OB_01..OB_06 is at the client.
 
 ## Summary
 (fill at the end)

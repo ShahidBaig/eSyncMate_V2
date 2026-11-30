@@ -48,6 +48,7 @@ All SQL scripts of this task go in this folder.
 | `OB_03_SP_OrdersData_ByMarketplace.sql` (+ `_Verify`, `_Revert`) | P1-02 | `SP_OrdersData` ASN mode by marketplace. Keeps the former customer-id branches inside (setting `OrdersDataLegacyAsn` = 1 switches back). New optional parameter `@p_Legacy`. The verify calls old and new mode on the real data and compares. | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01 and OB_02 first. |
 | `OB_04_CustomerFeedTables.sql` (+ `_Verify`, `_Revert`) | P1-03 | `fn_CustomerFeedTables`, `Sp_RebuildAllFeedDataView`, `Sp_EnsureCustomerFeedTables`; both nightly cleanup procedures take their customer list from the function (same logic, same 7 days). The view never loses a table. Creates / empties no table. | Applied on dev 2026-11-30 (view rows 34342 before and after; cleanup run inside a rolled-back transaction). Not at the client yet. Independent of OB_01..03. |
 | `OB_05_OrderFieldMappings.sql` (+ `_Verify`, `_Revert`) | P1-04 | `OrderFieldMappings.MarketplaceCode`, `CustomerID` may be NULL (= marketplace row), 21 marketplace rows, `fn_OrderFieldMappingsFor`, `Sp_GetOrderFieldMappings` through it. Customers with own rows are unchanged. **Intended change: a customer without own rows gets its marketplace's rows** (at the client: AMA1006 and WAL4001MPCA; WKE1000 stays without, Shopify has no rows). | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01. The API works with and without it. |
+| `OB_06_CustomerSettings_PriceRule.sql` (+ `_Verify`, `_Revert`) | P1-05 | Table `CustomerSettings` with the four Amazon seller ids (`amazon.sellerId`); `Sp_GetAmazonSellerId` reads it first (literals stay as fallback). `Sp_ProductPrices`: auto-approve by `Marketplaces.AutoApprovePrices` (MACYS, LOWES, MICHAELS, KNOT) in place of the list of four customer ids. Stops when a customer would change. | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01. |
 
 Naming (sub-task numbers are the lead's):
 
@@ -139,3 +140,25 @@ Notes:
 - Both golden baselines were captured again: the only change is `Sp_GetOrderFieldMappings` for AMA1006, WAL4001MPCA and the
   mock customer ZZNEWAMZ (0 -> 3 rows). `Golden/legacy/` therefore no longer equals the client's original mappings for these
   two customers; its `SP_OrdersData` outputs are unchanged.
+
+## P1-05 notes (2026-11-30)
+
+- **The live procedures differ from the lead's description** (which came from the stale repo copies):
+  - `Sp_ProductPrices` auto-approves FOUR customers (MAC0149M, LOW2221MP, MIC1300MP, KNO8068), not Macy's only. So the
+    flag `AutoApprovePrices` is 1 for MACYS, LOWES, MICHAELS and KNOT (`OB_01_Marketplaces.sql` seed corrected; OB_06 sets it
+    where OB_01 was applied with the first seed).
+  - `Sp_SCS_GetProductCatalog` has no customer id and no excluded-SKU list at the client. Its only odd filter is one item code
+    in the `AmazonInventoryUpload` branch (route type 48, In-Active everywhere). So `CustomerItemExclusions` was not created.
+- Seller id precedence in code: connector parameter `sellerId` (P2-03) -> `Sp_GetAmazonSellerId` (setting -> literal).
+- Proof for `Sp_ProductPrices`: the saved former definition and the new one run on the same mock rows for seven cases
+  (four auto-approve customers, three normal ones, including the "Item ID is missing" refusal): same result row and same
+  rows in `SCS_ProductPrices`, `CustomerProductCatalogPrices` and `Temp_SCS_ProductPrices`. In `eSyncMate.Processor.Tests`.
+- The revert first failed on dev (and changed nothing): a comment above the saved `Sp_GetAmazonSellerId` contains the word
+  ALTER. The revert now looks for the CREATE right before the procedure name. The reverts of OB_03 / OB_04 / OB_05 use a
+  simpler search with a guard that stops when the header is not where expected; they passed on dev with the client's texts.
+
+## Stage 2 (P1) is complete on dev
+
+Deployment order at the client (all dry run first, each followed by its verify script):
+`OB_01` -> `OB_02` -> `OB_03` (ASN by marketplace) ; `OB_04` (independent) ; `OB_05` and `OB_06` (need `OB_01`).
+Then the API of this branch. The API also runs when none of them is applied.
