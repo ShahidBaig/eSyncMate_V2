@@ -85,5 +85,17 @@ Analyse the lead's two documents and produce one final development plan for revi
   and no feed tables; table `AmazonWarehouseMap` does not exist on dev; Target customers use the Target (ELSE) ASN branch.
 - **Open**: the user runs it at the client and gives me the grids (dev is only a copy of the structure, not of the setup).
 
+### Step 8: Stage 1 - P0-02 client definitions into the repo and onto dev
+- The user scripted 8 more live objects at the client into `eSyncMate.Data/Tables/Task00011-Customer-Onboarding/live/`
+  (no USE statement, no secrets) and asked me to run them on dev.
+- **Dev DB**: backup of the 8 dev definitions into `ZDB_OB_P002_DevDefinitions`; created empty `SCSInventoryFeedData_AMA1000`
+  (the client view needs it); ran the 8 scripts through devsql.sh; compared again: all equal to the client (the two
+  cleanup SPs differ only in a long-dash character inside PRINT messages).
+- **Differences found** (dev was behind the client): seller ids of MOR4778 / AMA1006, WKE1000 in both cleanup lists,
+  ShopifyProductSync branch in Sp_SCS_GetProductCatalog, AMA1000 table in the feed view.
+- Checks: `EXEC Sp_GetAmazonSellerId 'AMA1006'` returns its seller id; the view returns rows.
+- **Still open for P0-02**: the repo copies under `eSyncMate.Data/Procedures` / `Views` are not yet replaced by the live
+  versions (decide with the user: overwrite them or keep `live/` as the reference).
+
 ## Summary
 (fill at the end)

@@ -49,3 +49,29 @@ Findings in the live procedure, for P1-02 (generic ASN mode):
 
 The dev definition from before the sync (with `@p_OrderId` in every branch) is saved on the dev database in
 `ZDB_OB_P000_SP_OrdersData` (row 1), for reference when writing P1-02.
+
+## Client definitions brought to dev (P0-02, 2026-11-30)
+
+The user scripted these live objects at the client into `live/`; I ran them on dev the same day. Dev now equals the client
+for all of them (compared text against text after the run).
+
+| Object | Dev before | What the client copy changed on dev |
+|---|---|---|
+| `SP_OrdersData` | different | see the section above (run by the user) |
+| `Sp_GetAmazonSellerId` | different | seller ids of MOR4778 and AMA1006 added (dev had fewer) |
+| `Sp_GetOrderFieldMappings` | same logic | header only |
+| `Sp_NightlyCleanup_DeleteCustomerFeedData` | different | WKE1000 added to the customer list |
+| `Sp_NightlyCleanup_DeleteCustomerLogTables` | different | WKE1000 added to the customer list |
+| `Sp_ProductPricesFileHeaderColumn` | same | nothing |
+| `Sp_ProductPrices` | same | nothing |
+| `Sp_SCS_GetProductCatalog` | different | `ShopifyProductSync` branch added (Task 00006) |
+| `VW_AllSCSInventoryFeedData` | different | `SCSInventoryFeedData_AMA1000` is part of the view at the client |
+
+Notes:
+- The client view reads `SCSInventoryFeedData_AMA1000`, which did not exist on dev. I created it empty on dev
+  (same columns as `_AMA1005`) so the view could be altered.
+- The dev definitions from before the run are saved on dev in `ZDB_OB_P002_DevDefinitions`.
+- The two cleanup procedures print messages with a long dash; on dev that one character may be stored differently
+  (file encoding). It only affects the text of PRINT messages.
+- Still hard-coded per customer at the client, as the lead's report says: the customer lists in both cleanup procedures,
+  the UNION in the view, and the seller ids in `Sp_GetAmazonSellerId` (four Amazon customers).
