@@ -366,3 +366,32 @@ Tests: 33 (194 in total, all PASS); golden unchanged.
   apply keeps its run row. `Hash()` = SHA-256 of the canonical JSON (property order ignored) for "No change" detection.
 - Tests: 8 (202 in total, all PASS); golden unchanged.
 
+## Stage 5 - P4-02 plan (2026-11-30)
+
+`ProvisioningPlanner.Plan(request)` (`eSyncMate.Processor/Provisioning/ProvisioningPlanner.cs`, models in `ProvisioningModels.cs`)
+lists every object of a new customer with Create / Update / No change / Conflict. Reads only.
+
+- Request: template key, ERP id, marketplace label (first part of every name), optional customer name / prefix / marketplace
+  text, field values (secrets included), warehouses (WHSID -> ship node), optional routes, start / end date.
+- Checks (errors stop the apply): template valid against the database; ERP id `^[A-Z][A-Z0-9]{2,19}$`; label given; every
+  required field, its format (pattern, url, number, bool, select); unknown values; warehouses (minimum, an `ATS_<WHSID>` column in
+  SCSInventoryFeed, no duplicates, ship-node pattern); optional routes exist; names fit their columns and are unique; a new Amazon
+  customer needs CustomerSettings (OB_06).
+- Objects: customer, partner group(s), connectors, routes, flows + flow rows, ship nodes, customer settings.
+- Action: in the registry for this customer -> No change / Update by content hash (row gone -> Create); not in the registry but
+  the name / key exists -> Conflict (to be adopted, P4-05); else Create. A plan with an error or a Conflict cannot be applied.
+- SPARS and database connectors are copied from platform connectors: ApplicationSettings `Onboarding.PlatformSparsConnectorId` /
+  `Onboarding.PlatformDbConnectorId`, else the most used fitting connector (a warning names it). Only the connection is copied.
+- Secrets: in the payload only. The plan shown / logged has `{{secret:<name>}}` - masked by value AND by property / header name
+  (the SPARS consumer key on dev is 3 characters). The hash leaves secrets out (a new key is not a change); a final check refuses
+  the plan if a secret value would appear in it.
+
+Found and fixed while testing the plan with all eight templates:
+- Connector and route names of Lowe's, Michaels, Target and Knot were fixed text ("LOWES WHSW Inventory Get Data",
+  "LOWES - Upload Warehouse-Wise Inventory"): a second customer would collide with the first. The generator now puts
+  `{{marketplaceLabel}}` in front of every connector name and as the first part of every route name; the validator refuses a
+  fixed connector / route name in a marketplace template.
+- The generator's flow order changed between runs (Python set order): now fixed (SequenceNo, then flow id).
+
+Tests: 32 (234 in total, all PASS); every template plans a new customer with only Create; golden unchanged.
+

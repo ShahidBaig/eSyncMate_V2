@@ -136,21 +136,6 @@
       }
     },
     {
-      "id": "walmartSendCancellationsToErpSource",
-      "name": "Get {{marketplaceLabel}} Orders To Cancel In ERP",
-      "connectorType": "eSyncMate",
-      "copyFrom": "platform.db",
-      "data": {
-        "ConnectivityType": "SqlServer",
-        "CommandType": "SP",
-        "Command": "EXEC Sp_GetWalmartOrdersToCancelInERP '@CUSTOMERID@'",
-        "CustomerID": "{{erpCustomerId}}",
-        "KeyFieldName": "",
-        "DataFieldName": "",
-        "JsonDataCollectionName": ""
-      }
-    },
-    {
       "id": "walmartGetCancelledOrdersSource",
       "name": "{{marketplaceLabel}} Get Cancelled Orders",
       "connectorType": "Walmart",
@@ -182,6 +167,21 @@
         "Url": "Cancel_Order",
         "Method": "POST",
         "BodyFormat": "Json",
+        "CustomerID": "{{erpCustomerId}}",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "walmartSendCancellationsToErpSource",
+      "name": "Get {{marketplaceLabel}} Orders To Cancel In ERP",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC Sp_GetWalmartOrdersToCancelInERP '@CUSTOMERID@'",
         "CustomerID": "{{erpCustomerId}}",
         "KeyFieldName": "",
         "DataFieldName": "",

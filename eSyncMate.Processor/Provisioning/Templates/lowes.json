@@ -102,7 +102,7 @@
     },
     {
       "id": "lowesWhswInventoryGetData",
-      "name": "LOWES - WHSW Inventory Get Data",
+      "name": "{{marketplaceLabel}} - WHSW Inventory Get Data",
       "connectorType": "LOWES",
       "copyFrom": "platform.db",
       "data": {
@@ -117,7 +117,7 @@
     },
     {
       "id": "lowesWhswInventoryUpload",
-      "name": "LOWES- WHSW Inventory Upload",
+      "name": "{{marketplaceLabel}} - WHSW Inventory Upload",
       "connectorType": "LOWES",
       "data": {
         "ConnectivityType": "Rest",
@@ -144,7 +144,7 @@
     },
     {
       "id": "lowesGetInventoryStatusData",
-      "name": "LOWES - Get Inventory Status Data",
+      "name": "{{marketplaceLabel}} - Get Inventory Status Data",
       "connectorType": "LOWES",
       "copyFrom": "platform.db",
       "data": {
@@ -159,7 +159,7 @@
     },
     {
       "id": "lowesGetInventoryReport",
-      "name": "LOWES - Get Inventory Report",
+      "name": "{{marketplaceLabel}} - Get Inventory Report",
       "connectorType": "LOWES",
       "data": {
         "ConnectivityType": "Rest",
@@ -186,7 +186,7 @@
     },
     {
       "id": "lowesGetPriceImport",
-      "name": "LOWES- Get Price Import",
+      "name": "{{marketplaceLabel}} - Get Price Import",
       "connectorType": "LOWES",
       "copyFrom": "platform.db",
       "data": {
@@ -201,7 +201,7 @@
     },
     {
       "id": "lowesPriceImportUpload",
-      "name": "LOWES -  Price Import Upload",
+      "name": "{{marketplaceLabel}} - Price Import Upload",
       "connectorType": "LOWES",
       "data": {
         "ConnectivityType": "Rest",
@@ -228,7 +228,7 @@
     },
     {
       "id": "lowesGetPriceImportStatusData",
-      "name": "LOWES - Get Price Import Status Data",
+      "name": "{{marketplaceLabel}} - Get Price Import Status Data",
       "connectorType": "LOWES",
       "copyFrom": "platform.db",
       "data": {
@@ -240,7 +240,7 @@
     },
     {
       "id": "lowesDownloadPriceImportStatus",
-      "name": "LOWES - Download Price Import Status",
+      "name": "{{marketplaceLabel}} - Download Price Import Status",
       "connectorType": "LOWES",
       "data": {
         "ConnectivityType": "Rest",
@@ -311,7 +311,7 @@
     },
     {
       "id": "lowesWhswInventoryUpload",
-      "name": "LOWES - Upload Warehouse-Wise Inventory",
+      "name": "{{marketplaceLabel}} - Upload Warehouse-Wise Inventory",
       "routeType": "LowesWHSWInventoryUpload",
       "source": {
         "party": "eSyncMate",
@@ -332,7 +332,7 @@
     },
     {
       "id": "lowesWhswInventoryStatus",
-      "name": "LOWES - Check Inventory Feed Status",
+      "name": "{{marketplaceLabel}} - Check Inventory Feed Status",
       "routeType": "LowesWHSWInventoryStatus",
       "source": {
         "party": "customer",
@@ -353,7 +353,7 @@
     },
     {
       "id": "lowesPriceImport",
-      "name": "LOWES - Upload Bulk Item Prices",
+      "name": "{{marketplaceLabel}} - Upload Bulk Item Prices",
       "routeType": "LowesPriceImport",
       "source": {
         "party": "eSyncMate",
@@ -374,7 +374,7 @@
     },
     {
       "id": "lowesPriceImportStatus",
-      "name": "LOWES - Check Bulk Item Prices Status",
+      "name": "{{marketplaceLabel}} - Check Bulk Item Prices Status",
       "routeType": "LowesPriceImportStatus",
       "source": {
         "party": "eSyncMate",
@@ -396,6 +396,26 @@
   ],
   "flows": [
     {
+      "id": "inventorySync",
+      "title": "{{marketplaceLabel}} - Inventory Sync",
+      "description": "",
+      "routes": [
+        "fullInventory",
+        "differentialInventory",
+        "lowesWhswInventoryUpload",
+        "lowesWhswInventoryStatus"
+      ]
+    },
+    {
+      "id": "orderProcessing",
+      "title": "{{marketplaceLabel}} - Order Processing",
+      "description": "",
+      "routes": [
+        "lowesGetOrders",
+        "placeOrder"
+      ]
+    },
+    {
       "id": "shipmentAsn",
       "title": "{{marketplaceLabel}} - Shipment & ASN",
       "description": "",
@@ -410,26 +430,6 @@
       "description": "",
       "routes": [
         "fetchCancellations"
-      ]
-    },
-    {
-      "id": "orderProcessing",
-      "title": "{{marketplaceLabel}} - Order Processing",
-      "description": "",
-      "routes": [
-        "lowesGetOrders",
-        "placeOrder"
-      ]
-    },
-    {
-      "id": "inventorySync",
-      "title": "{{marketplaceLabel}} - Inventory Sync",
-      "description": "",
-      "routes": [
-        "fullInventory",
-        "differentialInventory",
-        "lowesWhswInventoryUpload",
-        "lowesWhswInventoryStatus"
       ]
     },
     {

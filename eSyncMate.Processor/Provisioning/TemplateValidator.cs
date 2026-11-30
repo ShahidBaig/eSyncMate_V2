@@ -153,6 +153,15 @@ namespace eSyncMate.Processor.Provisioning
                 foreach (TemplateRoute l_Route in template.Routes.Where(r => !template.Flows.Any(f => f.Routes.Contains(r.Id, StringComparer.OrdinalIgnoreCase))))
                     Problem($"route \"{l_Route.Id}\" is in no flow (it could never be activated)");
 
+            // a fixed name would collide with the first customer made from the template (names are unique on the Setup screens)
+            if (!template.IsBlock)
+            {
+                foreach (TemplateConnector l_Connector in template.Connectors.Where(c => !s_Placeholder.IsMatch(c.Name)))
+                    Problem($"connector \"{l_Connector.Id}\": name \"{l_Connector.Name}\" has no placeholder ({{{{marketplaceLabel}}}}); a second customer would get the same name");
+                foreach (TemplateRoute l_Route in template.Routes.Where(r => !s_Placeholder.IsMatch(r.Name)))
+                    Problem($"route \"{l_Route.Id}\": name \"{l_Route.Name}\" has no placeholder; a second customer would get the same name");
+            }
+
             if (!template.IsBlock)
                 foreach (TemplateConnector l_Connector in template.Connectors.Where(c => !template.Routes.Any(r => r.Source.Connector.Equals(c.Id, StringComparison.OrdinalIgnoreCase) || r.Destination.Connector.Equals(c.Id, StringComparison.OrdinalIgnoreCase))))
                     Problem($"connector \"{l_Connector.Id}\" is used by no route");

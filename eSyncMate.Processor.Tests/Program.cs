@@ -61,6 +61,7 @@ ExtractorTests();
 ErpCommonTests();
 MarketplaceTemplateTests();
 RegistryTests();
+PlannerTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -618,6 +619,92 @@ void TestRunTests()
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
 }
 
+// ── Task 00011 [P4-02]: plan (dev database, reads only) ──
+void PlannerTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P4-02] Plan ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    var l_Planner = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey);
+    const string l_FakeKey = "zz-test-mirakl-key-0123456789";
+
+    eSyncMate.Processor.Provisioning.ProvisioningRequest NewKnot() => new()
+    {
+        TemplateKey = "knot", ERPCustomerID = "ZZKNOT01", MarketplaceLabel = "ZZ Knot Test",
+        Values = new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = l_FakeKey, ["erpFullFeedTime"] = "05:40" },
+        Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" }, new() { WHSID = "l21", Target = "ZZ-L21" } }
+    };
+
+    var l_Plan = l_Planner.Plan(NewKnot());
+    string l_Json = Newtonsoft.Json.JsonConvert.SerializeObject(l_Plan);
+
+    Check($"new Knot customer: plan can be applied ({l_Plan.Summary})", l_Plan.CanApply && l_Plan.Errors.Count == 0, string.Join(" | ", l_Plan.Errors));
+    Check("... every object is Create", l_Plan.Items.Count > 0 && l_Plan.Items.All(i => i.Action == eSyncMate.Processor.Provisioning.ProvisioningPlan.Create));
+    Check("... objects: customer, 1 partner group (Knot uses SPARS only), 14 connectors, 8 routes, 3 flows with 8 route rows, 2 ship nodes",
+        l_Plan.Items.Count(i => i.ObjectType == "Customer") == 1 && l_Plan.Items.Count(i => i.ObjectType == "PartnerGroup") == 1 && l_Plan.Items.Count(i => i.ObjectType == "Connector") == 14
+        && l_Plan.Items.Count(i => i.ObjectType == "Route") == 8 && l_Plan.Items.Count(i => i.ObjectType == "Flow") == 3 && l_Plan.Items.Count(i => i.ObjectType == "FlowDetail") == 8
+        && l_Plan.Items.Count(i => i.ObjectType == "ShipNode") == 2,
+        string.Join(", ", l_Plan.Items.GroupBy(i => i.ObjectType).Select(g => $"{g.Count()} {g.Key}")));
+    Check("... route names start with the label", l_Plan.Items.Where(i => i.ObjectType == "Route").All(i => i.Name.StartsWith("ZZ Knot Test - ")));
+    Check("... no placeholder is left in what would be written", !l_Plan.Items.Any(i => i.Payload.ToString().Contains("{{")));
+    Check("... the full feed runs at the time given (field erpFullFeedTime)", (string?)l_Plan.Items.Single(i => i.ItemKey == "route.fullInventory").Payload["ExecutionTime"] == "05:40");
+    Check("... warehouse ids are upper-cased (l21 -> L21)", l_Plan.Items.Any(i => i.ItemKey == "shipNode.L21"));
+
+    var l_Mirakl = l_Plan.Items.Where(i => i.ObjectType == "Connector").First(i => i.Payload["Data"]!.ToString().Contains(l_FakeKey));
+    Check("the secret is in the payload but not in the plan the user / run log sees", !l_Json.Contains(l_FakeKey) && l_Mirakl.Display.ToString().Contains("{{secret:headerAuthorization}}"));
+    var l_Spars = l_Plan.Items.Single(i => i.ItemKey == "connector.sparsCreateOrders");
+    Check("SPARS connectors get the platform URL and keys (in the payload), shown masked",
+        !string.IsNullOrEmpty((string?)l_Spars.Payload["Data"]!["ConsumerKey"]) && ((string?)l_Spars.Display["Data"]!["ConsumerKey"] ?? "").StartsWith("{{secret:")
+        && (string?)l_Spars.Payload["Data"]!["Url"] == "Place_Order" && (string?)l_Spars.Payload["Data"]!["CustomerID"] == "ZZKNOT01");
+    var l_Db = l_Plan.Items.Single(i => i.ItemKey == "connector.dbGetOrders");
+    Check("database connectors get the platform connection string (masked in the plan)", ((string?)l_Db.Display["Data"]!["ConnectionString"] ?? "").StartsWith("{{secret:")
+        && ((string?)l_Db.Payload["Data"]!["Command"] ?? "").Contains("'ZZKNOT01'"));
+    Check("the plan warns which platform connectors it copies from (no ApplicationSettings yet)", l_Plan.Warnings.Count(w => w.Contains("Onboarding.Platform")) == 2, string.Join(" | ", l_Plan.Warnings));
+    Check("the same request planned twice gives the same hashes", l_Planner.Plan(NewKnot()).Items.Select(i => i.ContentHash).SequenceEqual(l_Plan.Items.Select(i => i.ContentHash)));
+    var l_OtherKey = NewKnot(); l_OtherKey.Values["headerAuthorization"] = "zz-another-key-9876543210";
+    Check("a different secret does not change any hash (secrets are left out)", l_Planner.Plan(l_OtherKey).Items.Select(i => i.ContentHash).SequenceEqual(l_Plan.Items.Select(i => i.ContentHash)));
+
+    // the existing Knot customer was not made by onboarding: everything that exists is a Conflict
+    var l_Existing = NewKnot(); l_Existing.ERPCustomerID = "KNO8068"; l_Existing.MarketplaceLabel = "Knot";
+    var l_ExistingPlan = l_Planner.Plan(l_Existing);
+    Check("existing KNO8068 with label Knot: customer and the routes that exist by name are Conflicts, the plan cannot be applied",
+        !l_ExistingPlan.CanApply && l_ExistingPlan.Items.Single(i => i.ItemKey == "customer").Action == "Conflict"
+        && l_ExistingPlan.Items.Single(i => i.ItemKey == "route.getOrders" || i.Name == "Knot - Get Orders").Action == "Conflict", l_ExistingPlan.Summary);
+
+    // wrong input: every problem is listed
+    var l_Bad = NewKnot();
+    l_Bad.ERPCustomerID = "zz-1"; l_Bad.MarketplaceLabel = "";
+    l_Bad.Values.Remove("headerAuthorization"); l_Bad.Values["nope"] = "x"; l_Bad.Values["erpFullFeedTime"] = "25:00";
+    l_Bad.Warehouses.Add(new() { WHSID = "L99", Target = "x" }); l_Bad.Warehouses.Add(new() { WHSID = "L10", Target = "y" });
+    l_Bad.OptionalRoutes.Add("getOrders");
+    var l_BadPlan = l_Planner.Plan(l_Bad);
+    string l_Errors = string.Join(" | ", l_BadPlan.Errors);
+    Check("wrong ERP id refused", l_Errors.Contains("ERP customer id \"zz-1\""));
+    Check("missing label refused", l_Errors.Contains("marketplace label is required"));
+    Check("missing secret refused", l_Errors.Contains("(headerAuthorization): is required"));
+    Check("unknown value refused", l_Errors.Contains("Value \"nope\""));
+    Check("value with the wrong format refused (25:00)", l_Errors.Contains("(erpFullFeedTime): has the wrong format"));
+    Check("warehouse without an ATS column refused", l_Errors.Contains("Warehouse L99 has no column ATS_L99"));
+    Check("warehouse mapped twice refused", l_Errors.Contains("Warehouse L10 is mapped 2 times"));
+    Check("a required route given as optional refused", l_Errors.Contains("\"getOrders\" is not an optional route"));
+    Check("... and that plan cannot be applied", !l_BadPlan.CanApply);
+
+    var l_NoTemplate = l_Planner.Plan(new() { TemplateKey = "erp-common", ERPCustomerID = "ZZX001", MarketplaceLabel = "x" });
+    Check("a block or unknown key is not a template", l_NoTemplate.Errors.Any(e => e.Contains("does not exist")));
+
+    // all eight templates plan for a new customer without errors (except what the request has to give)
+    foreach (var l_Template in eSyncMate.Processor.Provisioning.TemplateLoader.Marketplaces())
+    {
+        var l_Request = new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = l_Template.Key, ERPCustomerID = "ZZPLAN01", MarketplaceLabel = "ZZ Plan " + l_Template.Key };
+        foreach (var l_Field in l_Template.Fields)
+            l_Request.Values[l_Field.Key] = l_Field.Default ?? (l_Field.Type == "url" ? "https://example.test/" : l_Field.Type == "number" ? "1" : l_Field.Type == "bool" ? "true" : "zz-value-" + l_Field.Key);
+        if (l_Template.Warehouses != null) l_Request.Warehouses.Add(new() { WHSID = "L10", Target = "ZZNODE" });
+        var l_TemplatePlan = l_Planner.Plan(l_Request);
+        Check($"{l_Template.Key}: a new customer can be planned ({l_TemplatePlan.Summary})", l_TemplatePlan.CanApply, string.Join(" | ", l_TemplatePlan.Errors.Concat(l_TemplatePlan.Items.Where(i => i.Action != "Create").Select(i => i.ItemKey + " " + i.Reason))));
+    }
+}
+
 // ── Task 00011 [P4-01]: provisioning registry (dev database; customer rows in a rolled-back transaction, test runs deleted) ──
 void RegistryTests()
 {
@@ -843,7 +930,7 @@ void ExtractorTests()
             && l_Template.Routes.Where(r => r.Source.Party == "SPARS" && r.RouteType.StartsWith("SCS")).All(r => l_Template.Connectors.Single(c => c.Id == r.Source.Connector).CopyFrom != null));
 
         var l_Problems = eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Template, l_ConnectionString)
-            .Where(p => !p.Contains("is in no flow")).ToList();     // a reference customer without flows is reported as a note, not an error of the extractor
+            .Where(p => !p.Contains("is in no flow") && !p.Contains("has no placeholder")).ToList();     // a draft keeps the old names and flows of its customer; the generator fixes them
         Check($"{l_Customer}: the draft passes the validator (file + database)", l_Problems.Count == 0, string.Join(" | ", l_Problems));
     }
 

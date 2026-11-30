@@ -328,6 +328,25 @@
   ],
   "flows": [
     {
+      "id": "inventorySync",
+      "title": "{{marketplaceLabel}} - Inventory Sync",
+      "description": "",
+      "routes": [
+        "fullInventory",
+        "differentialInventory",
+        "macysInventoryUpload"
+      ]
+    },
+    {
+      "id": "orderProcessing",
+      "title": "{{marketplaceLabel}} - Order Processing",
+      "description": "",
+      "routes": [
+        "macysGetOrders",
+        "placeOrder"
+      ]
+    },
+    {
       "id": "shipmentAsn",
       "title": "{{marketplaceLabel}} - Shipment & ASN",
       "description": "",
@@ -343,25 +362,6 @@
       "routes": [
         "fetchCancellations",
         "macysCancellationLines"
-      ]
-    },
-    {
-      "id": "orderProcessing",
-      "title": "{{marketplaceLabel}} - Order Processing",
-      "description": "",
-      "routes": [
-        "macysGetOrders",
-        "placeOrder"
-      ]
-    },
-    {
-      "id": "inventorySync",
-      "title": "{{marketplaceLabel}} - Inventory Sync",
-      "description": "",
-      "routes": [
-        "fullInventory",
-        "differentialInventory",
-        "macysInventoryUpload"
       ]
     }
   ],

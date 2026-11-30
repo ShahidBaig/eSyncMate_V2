@@ -420,6 +420,26 @@
   ],
   "flows": [
     {
+      "id": "inventorySync",
+      "title": "{{marketplaceLabel}} - Inventory Sync",
+      "description": "",
+      "routes": [
+        "fullInventory",
+        "differentialInventory",
+        "shopifyInventoryUpload",
+        "shopifyProductSync"
+      ]
+    },
+    {
+      "id": "orderProcessing",
+      "title": "{{marketplaceLabel}} - Order Processing",
+      "description": "",
+      "routes": [
+        "shopifyGetOrders",
+        "placeOrder"
+      ]
+    },
+    {
       "id": "shipmentAsn",
       "title": "{{marketplaceLabel}} - Shipment & ASN",
       "description": "",
@@ -437,26 +457,6 @@
         "shopifyCancellationLines",
         "shopifyGetCancelledOrders",
         "walmartSendCancellationsToErp"
-      ]
-    },
-    {
-      "id": "orderProcessing",
-      "title": "{{marketplaceLabel}} - Order Processing",
-      "description": "",
-      "routes": [
-        "shopifyGetOrders",
-        "placeOrder"
-      ]
-    },
-    {
-      "id": "inventorySync",
-      "title": "{{marketplaceLabel}} - Inventory Sync",
-      "description": "",
-      "routes": [
-        "fullInventory",
-        "differentialInventory",
-        "shopifyInventoryUpload",
-        "shopifyProductSync"
       ]
     }
   ],

@@ -72,6 +72,20 @@ def generalise(text, erp, label):
             text = re.sub(r'(?<![A-Za-z0-9])' + re.escape(v) + r'(?![A-Za-z0-9])', p, text)
     return text
 
+OLD_MARKET_WORDS = re.compile(r"^\s*(the knot|knot|lowe'?s|micheals?|michaels|target ?plus|target|sei|macy'?s|walmart( ca| usa)?|amazon|shopify)\b[\s\-:]*", re.I)
+
+def unique_name(name):
+    """A connector name must differ per customer: no placeholder -> drop an old marketplace word at the start, put the label in front."""
+    if '{{' in name:
+        return name
+    return '{{marketplaceLabel}} - ' + (OLD_MARKET_WORDS.sub('', name).strip() or name.strip())
+
+def route_name(name):
+    """Route names are "<label> - <action>": a first part that is not the label (e.g. "LOWES") becomes the label."""
+    if '{{' in name:
+        return name
+    return '{{marketplaceLabel}} - ' + (name.split(' - ', 1)[1].strip() if ' - ' in name else name.strip())
+
 def schedule_of(row):
     s = {'frequency': row['FrequencyType']}
     if val(row['RepeatCount']) and row['RepeatCount'] != '0':
@@ -131,7 +145,7 @@ def build(key, spec):
         r = copy.deepcopy(r)
         r['schedule'] = schedule_of(row)
         r['optional'] = row['Status'].upper() != 'ACTIVE'
-        r['name'] = generalise(row['Name'], erp, label)
+        r['name'] = route_name(generalise(row['Name'], erp, label))
         route_by_type[type_id] = r['id']
         own_routes.append(r)
 
@@ -140,7 +154,7 @@ def build(key, spec):
         if cust != erp or type_id in route_by_type or type_id not in by_type:
             continue
         row = by_type[type_id]
-        r = {'id': extra['id'], 'name': generalise(row['Name'], erp, label), 'routeType': TYPE_NAME[type_id],
+        r = {'id': extra['id'], 'name': route_name(generalise(row['Name'], erp, label)), 'routeType': TYPE_NAME[type_id],
              'partnerGroup': 'customer-SPARS' if 'SPARS' in (row['SourceParty'] + row['DestinationParty']).upper() else 'customer-eSyncMate',
              'group': row['RouteGroup'], 'schedule': schedule_of(row), 'optional': row['Status'].upper() != 'ACTIVE'}
         for side, col, party_col in (('source', 'SourceConnectorId', 'SourceParty'), ('destination', 'DestinationConnectorId', 'DestinationParty')):
@@ -158,19 +172,19 @@ def build(key, spec):
                     continue
                 c = copy.deepcopy(base)
                 c['id'] = cid
-                c['name'] = generalise(crow['Name'], erp, label)
+                c['name'] = unique_name(generalise(crow['Name'], erp, label))
                 for k in ('Url', 'Method', 'Command'):
                     if val(crow.get(k)) is not None:
                         c['data'][k] = generalise(crow[k], erp, label)
                 connectors[cid] = c
                 r[side] = {'party': party, 'connector': cid}
             elif how.get('db'):
-                connectors[cid] = {'id': cid, 'name': generalise(crow['Name'], erp, label), 'connectorType': 'eSyncMate', 'copyFrom': 'platform.db',
+                connectors[cid] = {'id': cid, 'name': unique_name(generalise(crow['Name'], erp, label)), 'connectorType': 'eSyncMate', 'copyFrom': 'platform.db',
                                    'data': {'ConnectivityType': 'SqlServer', 'CommandType': 'SP', 'Command': generalise(crow['Command'], erp, label),
                                             'CustomerID': '{{erpCustomerId}}', 'KeyFieldName': '', 'DataFieldName': '', 'JsonDataCollectionName': ''}}
                 r[side] = {'party': 'eSyncMate', 'connector': cid}
             elif how.get('spars'):
-                connectors[cid] = {'id': cid, 'name': generalise(crow['Name'], erp, label), 'connectorType': 'SPARS', 'copyFrom': 'platform.spars',
+                connectors[cid] = {'id': cid, 'name': unique_name(generalise(crow['Name'], erp, label)), 'connectorType': 'SPARS', 'copyFrom': 'platform.spars',
                                    'data': {'ConnectivityType': 'Rest', 'Url': crow['Url'], 'Method': crow['Method'], 'BodyFormat': 'Json',
                                             'CustomerID': '{{erpCustomerId}}', 'KeyFieldName': '', 'DataFieldName': '', 'JsonDataCollectionName': ''}}
                 r[side] = {'party': 'SPARS', 'connector': cid}
@@ -187,7 +201,7 @@ def build(key, spec):
     flows = []
     rows = [f for f in CLIENT_FLOWS if f['ERPCustomerID'] == erp and f['FlowStatus'].upper() != 'DELETED' and f['DetailStatus'].upper() != 'DELETED']
     client_type = {r['RouteId']: int(r['TypeId']) for r in client}
-    for flow_id in sorted({f['FlowId'] for f in rows}, key=lambda i: int(next(f['SequenceNo'] for f in rows if f['FlowId'] == i) or 0)):
+    for flow_id in sorted({f['FlowId'] for f in rows}, key=lambda i: (int(next(f['SequenceNo'] for f in rows if f['FlowId'] == i) or 0), int(i))):   # fixed order
         detail = [f for f in rows if f['FlowId'] == flow_id]
         title = generalise(detail[0]['Title'], erp, label)
         ids = []
@@ -226,7 +240,7 @@ def build(key, spec):
     own_connectors = []
     for cid in sorted(used - block_ids, key=lambda x: [c['id'] for c in draft['connectors']].index(x) if x in [c['id'] for c in draft['connectors']] else 999):
         c = copy.deepcopy(connectors[cid])
-        c['name'] = generalise(c['name'], erp, label)
+        c['name'] = unique_name(generalise(c['name'], erp, label))
         own_connectors.append(c)
 
     # fields: only those still used

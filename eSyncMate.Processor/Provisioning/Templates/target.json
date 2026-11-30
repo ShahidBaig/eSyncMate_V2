@@ -46,7 +46,7 @@
   "connectors": [
     {
       "id": "targetPlusItemTypesReport",
-      "name": "TargetPlus Item Types Report",
+      "name": "{{marketplaceLabel}} - Item Types Report",
       "connectorType": "TargetPlus",
       "data": {
         "ConnectivityType": "Rest",
@@ -81,7 +81,7 @@
     },
     {
       "id": "eSyncMateItemTypesReport",
-      "name": "eSyncMate Item Types Report",
+      "name": "{{marketplaceLabel}} - eSyncMate Item Types Report",
       "connectorType": "eSyncMate",
       "copyFrom": "platform.db",
       "data": {
@@ -96,7 +96,7 @@
     },
     {
       "id": "targetPlusGetItemTypes",
-      "name": "TargetPlus Get Item Types",
+      "name": "{{marketplaceLabel}} - Get Item Types",
       "connectorType": "TargetPlus",
       "data": {
         "ConnectivityType": "Rest",
@@ -131,7 +131,7 @@
     },
     {
       "id": "eSyncMateCreateItemTypes",
-      "name": "eSyncMate Create Item Types",
+      "name": "{{marketplaceLabel}} - eSyncMate Create Item Types",
       "connectorType": "eSyncMate",
       "copyFrom": "platform.db",
       "data": {
@@ -146,7 +146,7 @@
     },
     {
       "id": "targetPlusGetItemTypeAttributes",
-      "name": "TargetPlus Get Item Type Attributes",
+      "name": "{{marketplaceLabel}} - Get Item Type Attributes",
       "connectorType": "TargetPlus",
       "data": {
         "ConnectivityType": "Rest",
@@ -198,7 +198,7 @@
     },
     {
       "id": "eSyncMateCreateItemTypeAttributes",
-      "name": "eSyncMate Create Item Type Attributes",
+      "name": "{{marketplaceLabel}} - eSyncMate Create Item Type Attributes",
       "connectorType": "eSyncMate",
       "copyFrom": "platform.db",
       "data": {
@@ -213,7 +213,7 @@
     },
     {
       "id": "getProductCatalogWithInventory",
-      "name": "Get Product Catalog (With Inventory)",
+      "name": "{{marketplaceLabel}} - Get Product Catalog (With Inventory)",
       "connectorType": "eSyncMate",
       "copyFrom": "platform.db",
       "data": {
@@ -228,7 +228,7 @@
     },
     {
       "id": "targetPlusCreateProducts",
-      "name": "TargetPlus Create Products",
+      "name": "{{marketplaceLabel}} - Create Products",
       "connectorType": "TargetPlus",
       "data": {
         "ConnectivityType": "Rest",
@@ -263,7 +263,7 @@
     },
     {
       "id": "targetPlusCheckProductsStatus",
-      "name": "TargetPlus Check Products Status",
+      "name": "{{marketplaceLabel}} - Check Products Status",
       "connectorType": "TargetPlus",
       "data": {
         "ConnectivityType": "Rest",
@@ -298,7 +298,7 @@
     },
     {
       "id": "targetPlusUpdateItemPrices",
-      "name": "TargetPlus Update Item Prices",
+      "name": "{{marketplaceLabel}} - Update Item Prices",
       "connectorType": "TargetPlus",
       "data": {
         "ConnectivityType": "Rest",
@@ -333,7 +333,7 @@
     },
     {
       "id": "targetPlusInventoryFeed",
-      "name": "TargetPlus Inventory Feed",
+      "name": "{{marketplaceLabel}} - Inventory Feed",
       "connectorType": "TargetPlus",
       "data": {
         "ConnectivityType": "Rest",
@@ -368,7 +368,7 @@
     },
     {
       "id": "targetPlusOrders",
-      "name": "TargetPlus Orders",
+      "name": "{{marketplaceLabel}} - Orders",
       "connectorType": "Orders",
       "data": {
         "ConnectivityType": "Rest",
@@ -403,7 +403,7 @@
     },
     {
       "id": "eSyncMateDataConnection",
-      "name": "eSyncMate Data Connection",
+      "name": "{{marketplaceLabel}} - eSyncMate Data Connection",
       "connectorType": "eSyncMate",
       "copyFrom": "platform.db",
       "data": {
@@ -418,7 +418,7 @@
     },
     {
       "id": "targetPlusCreateAsNs",
-      "name": "TargetPlus Create ASNs",
+      "name": "{{marketplaceLabel}} - Create ASNs",
       "connectorType": "ASNs",
       "data": {
         "ConnectivityType": "Rest",
@@ -453,7 +453,7 @@
     },
     {
       "id": "eSyncMateCancelLines",
-      "name": "eSyncMate Cancel Lines",
+      "name": "{{marketplaceLabel}} - eSyncMate Cancel Lines",
       "connectorType": "eSyncMate",
       "copyFrom": "platform.db",
       "data": {
@@ -503,7 +503,7 @@
     },
     {
       "id": "deleteCustomerProducts",
-      "name": "Delete Customer Products",
+      "name": "{{marketplaceLabel}} - Delete Customer Products",
       "connectorType": "eSyncMate",
       "copyFrom": "platform.db",
       "data": {
@@ -533,7 +533,7 @@
     },
     {
       "id": "targetPlusDownloadItemsData",
-      "name": "TargetPlus Download Items Data",
+      "name": "{{marketplaceLabel}} - Download Items Data",
       "connectorType": "TargetPlus",
       "data": {
         "ConnectivityType": "Rest",
@@ -937,6 +937,60 @@
   ],
   "flows": [
     {
+      "id": "inventorySync",
+      "title": "{{marketplaceLabel}} - Inventory Sync",
+      "description": "",
+      "routes": [
+        "fullInventory",
+        "differentialInventory",
+        "targetPlusInventoryFeedWhsWise"
+      ]
+    },
+    {
+      "id": "orderProcessing",
+      "title": "{{marketplaceLabel}} - Order Processing",
+      "description": "",
+      "routes": [
+        "placeOrder",
+        "scsGetOrders"
+      ]
+    },
+    {
+      "id": "shipmentAsn",
+      "title": "{{marketplaceLabel}} - Shipment & ASN",
+      "description": "",
+      "routes": [
+        "fetchAsn",
+        "asnShipmentNotification"
+      ]
+    },
+    {
+      "id": "promoPricing",
+      "title": "{{marketplaceLabel}} - Promo Pricing",
+      "description": "",
+      "routes": [
+        "bulkUploadPrices",
+        "bulkUploadOldPrices"
+      ]
+    },
+    {
+      "id": "bulkItemPricing",
+      "title": "{{marketplaceLabel}} - Bulk Item Pricing",
+      "description": "",
+      "routes": [
+        "scsBulkItemPrices"
+      ]
+    },
+    {
+      "id": "cancellationProcessing",
+      "title": "{{marketplaceLabel}} - Cancellation Processing",
+      "description": "",
+      "routes": [
+        "fetchCancellations",
+        "cancellationLines"
+      ]
+    },
+    {
       "id": "productsDownload",
       "title": "{{marketplaceLabel}} - Products Download",
       "description": "",
@@ -957,60 +1011,6 @@
         "scsItemPrices",
         "deleteCustomerProductCatalog",
         "targetProductSync"
-      ]
-    },
-    {
-      "id": "orderProcessing",
-      "title": "{{marketplaceLabel}} - Order Processing",
-      "description": "",
-      "routes": [
-        "placeOrder",
-        "scsGetOrders"
-      ]
-    },
-    {
-      "id": "cancellationProcessing",
-      "title": "{{marketplaceLabel}} - Cancellation Processing",
-      "description": "",
-      "routes": [
-        "fetchCancellations",
-        "cancellationLines"
-      ]
-    },
-    {
-      "id": "bulkItemPricing",
-      "title": "{{marketplaceLabel}} - Bulk Item Pricing",
-      "description": "",
-      "routes": [
-        "scsBulkItemPrices"
-      ]
-    },
-    {
-      "id": "promoPricing",
-      "title": "{{marketplaceLabel}} - Promo Pricing",
-      "description": "",
-      "routes": [
-        "bulkUploadPrices",
-        "bulkUploadOldPrices"
-      ]
-    },
-    {
-      "id": "shipmentAsn",
-      "title": "{{marketplaceLabel}} - Shipment & ASN",
-      "description": "",
-      "routes": [
-        "fetchAsn",
-        "asnShipmentNotification"
-      ]
-    },
-    {
-      "id": "inventorySync",
-      "title": "{{marketplaceLabel}} - Inventory Sync",
-      "description": "",
-      "routes": [
-        "fullInventory",
-        "differentialInventory",
-        "targetPlusInventoryFeedWhsWise"
       ]
     }
   ],

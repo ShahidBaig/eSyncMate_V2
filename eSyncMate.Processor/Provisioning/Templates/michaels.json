@@ -40,7 +40,7 @@
   "connectors": [
     {
       "id": "michealGetProductCatalogWithInventory",
-      "name": "Micheal -  Get Product Catalog (With Inventory)",
+      "name": "{{marketplaceLabel}} - Get Product Catalog (With Inventory)",
       "connectorType": "eSyncMate",
       "copyFrom": "platform.db",
       "data": {
@@ -55,7 +55,7 @@
     },
     {
       "id": "michealUploadInventory",
-      "name": "Micheal -  Upload Inventory",
+      "name": "{{marketplaceLabel}} - Upload Inventory",
       "connectorType": "LOWES",
       "data": {
         "ConnectivityType": "Rest",
@@ -82,7 +82,7 @@
     },
     {
       "id": "michealESyncMateDataConnection",
-      "name": "Micheal -  eSyncMate Data Connection",
+      "name": "{{marketplaceLabel}} - eSyncMate Data Connection",
       "connectorType": "eSyncMate",
       "copyFrom": "platform.db",
       "data": {
@@ -97,7 +97,7 @@
     },
     {
       "id": "michealGetOrder",
-      "name": "Micheal -  Get Order",
+      "name": "{{marketplaceLabel}} - Get Order",
       "connectorType": "LOWES",
       "data": {
         "ConnectivityType": "Rest",
@@ -124,7 +124,7 @@
     },
     {
       "id": "michealCreateAsn",
-      "name": "Micheal -  Create ASN",
+      "name": "{{marketplaceLabel}} - Create ASN",
       "connectorType": "ASNs",
       "data": {
         "ConnectivityType": "Rest",
@@ -238,6 +238,25 @@
   ],
   "flows": [
     {
+      "id": "inventorySync",
+      "title": "{{marketplaceLabel}} - Inventory Sync",
+      "description": "",
+      "routes": [
+        "fullInventory",
+        "differentialInventory",
+        "michealInventoryUpload"
+      ]
+    },
+    {
+      "id": "orderProcessing",
+      "title": "{{marketplaceLabel}} - Order Processing",
+      "description": "",
+      "routes": [
+        "michealGetOrders",
+        "placeOrder"
+      ]
+    },
+    {
       "id": "shipmentAsn",
       "title": "{{marketplaceLabel}} - Shipment & ASN",
       "description": "",
@@ -252,25 +271,6 @@
       "description": "",
       "routes": [
         "michealBulkItemPrices"
-      ]
-    },
-    {
-      "id": "orderProcessing",
-      "title": "{{marketplaceLabel}} - Order Processing",
-      "description": "",
-      "routes": [
-        "michealGetOrders",
-        "placeOrder"
-      ]
-    },
-    {
-      "id": "inventorySync",
-      "title": "{{marketplaceLabel}} - Inventory Sync",
-      "description": "",
-      "routes": [
-        "fullInventory",
-        "differentialInventory",
-        "michealInventoryUpload"
       ]
     }
   ],

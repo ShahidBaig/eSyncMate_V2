@@ -305,5 +305,12 @@ Analyse the lead's two documents and produce one final development plan for revi
   revert refuses while a row exists.
 - **Result**: 202 checks PASS, golden unchanged.
 
+### Step 26: Stage 5 - P4-02 plan
+- **Files**: `ProvisioningModels.cs`, `ProvisioningPlanner.cs`, `TemplateValidator.cs` (fixed names refused), templates regenerated
+  (labels in every connector / route name, fixed flow order), `tools/build_templates.py`; 32 tests.
+- **Issues**: null string values in rendering (skipped); SPARS consumer key of 3 characters was not masked by value -> mask by
+  name too; extractor tests ignore the old names of drafts.
+- **Result**: 234 checks PASS, golden unchanged. Nothing written to the database by a plan.
+
 ## Summary
 (fill at the end)

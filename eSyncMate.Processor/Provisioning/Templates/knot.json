@@ -102,7 +102,7 @@
     },
     {
       "id": "knotWhswInventoryGetData",
-      "name": "KNOT WHSW Inventory Get Data",
+      "name": "{{marketplaceLabel}} - WHSW Inventory Get Data",
       "connectorType": "LOWES",
       "copyFrom": "platform.db",
       "data": {
@@ -144,7 +144,7 @@
     },
     {
       "id": "knotWhswGetStatusData",
-      "name": "KNOT WHSW Get Status Data",
+      "name": "{{marketplaceLabel}} - WHSW Get Status Data",
       "connectorType": "LOWES",
       "copyFrom": "platform.db",
       "data": {
@@ -273,12 +273,14 @@
   ],
   "flows": [
     {
-      "id": "shipmentAsn",
-      "title": "{{marketplaceLabel}} - Shipment & ASN",
+      "id": "inventorySync",
+      "title": "{{marketplaceLabel}} - Inventory Sync",
       "description": "",
       "routes": [
-        "fetchAsn",
-        "knotAsnShipmentNotification"
+        "fullInventory",
+        "differentialInventory",
+        "knotWhswInventoryUpload",
+        "knotWhswInventoryStatus"
       ]
     },
     {
@@ -291,14 +293,12 @@
       ]
     },
     {
-      "id": "inventorySync",
-      "title": "{{marketplaceLabel}} - Inventory Sync",
+      "id": "shipmentAsn",
+      "title": "{{marketplaceLabel}} - Shipment & ASN",
       "description": "",
       "routes": [
-        "fullInventory",
-        "differentialInventory",
-        "knotWhswInventoryUpload",
-        "knotWhswInventoryStatus"
+        "fetchAsn",
+        "knotAsnShipmentNotification"
       ]
     }
   ],
