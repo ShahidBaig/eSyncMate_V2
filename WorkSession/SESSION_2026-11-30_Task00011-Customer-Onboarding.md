@@ -76,5 +76,14 @@ Analyse the lead's two documents and produce one final development plan for revi
   WAL4001MP runs the Target branch too (two result sets). Old dev definition kept in dev table ZDB_OB_P000_SP_OrdersData.
 - **Rule from the user**: dev procedures must equal the client's; get the client copy before changing one.
 
+### Step 7: Stage 1 - P0-01 live configuration export script
+- **File**: `eSyncMate.Data/Tables/Task00011-Customer-Onboarding/OB_00_Export_Live_Config.sql` (read only, `@ErpCustomerID`
+  optional). Nine result grids; no secret column is selected, header names only, secret-looking parameter values masked,
+  encrypted connectors shown as ENCRYPTED.
+- **Tested on dev**: no errors; 12 customers, 131 routes, 199 connector rows, 109 flow rows; secret scan of the output = 0.
+- **Seen on dev**: 190 of 235 connectors are encrypted (their details need the C# extractor, P3-02); AMA1000 has no routes
+  and no feed tables; table `AmazonWarehouseMap` does not exist on dev; Target customers use the Target (ELSE) ASN branch.
+- **Open**: the user runs it at the client and gives me the grids (dev is only a copy of the structure, not of the setup).
+
 ## Summary
 (fill at the end)

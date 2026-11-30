@@ -9,7 +9,11 @@ eTaskage task #00011. Working branch: `SF-00011` (from `main`).
 - Lead's dev plan: https://claude.ai/artifact/Nw2je2jsTPSBSuiUoW4p4q
 
 ## Scripts
-All SQL scripts of this task go in this folder. None exist yet: implementation starts after the plan is approved.
+All SQL scripts of this task go in this folder.
+
+| Script | Sub-task | What it does | State |
+|---|---|---|---|
+| `OB_00_Export_Live_Config.sql` | P0-01 | Read only. Nine grids: customers, partner groups, routes, route types per customer, connectors, flows, warehouse mapping, order field mappings, per-customer tables. Selects no secret. | Tested on dev 2026-11-30. To be run at the client. |
 
 Naming (sub-task numbers are the lead's):
 
