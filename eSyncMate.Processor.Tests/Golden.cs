@@ -23,7 +23,16 @@ public static class Golden
     private static readonly string[] Customers =
     {
         "AMA1005", "AMA1000", "AMA1006", "MOR4778", "WAL4001MP", "WAL4001MPCA", "TAR6266P", "TAR6266PAH",
-        "LOW2221MP", "KNO8068", "MAC0149M", "MIC1300MP", "WKE1000"
+        "LOW2221MP", "KNO8068", "MAC0149M", "MIC1300MP", "WKE1000",
+        // P1-02: customers that exist nowhere - a new Amazon customer (marketplace code only, no procedure change)
+        // and a customer without a marketplace code (Target Plus shape, as any unknown customer before)
+        "ZZNEWAMZ", "ZZNOCODE"
+    };
+
+    // marketplace code of the customers that are inserted as mock customers (not on dev)
+    private static readonly Dictionary<string, string?> MockCustomerCode = new()
+    {
+        ["MOR4778"] = "AMAZON", ["ZZNEWAMZ"] = "AMAZON", ["ZZNOCODE"] = null
     };
 
     // Every ERP ship method the current CASE expressions know, plus unknown ones (the ELSE defaults)
@@ -34,6 +43,14 @@ public static class Golden
         "Purolator Ground", "Canpar", "R+L Carriers", "R&L CARRIERS", "Estes Express", "XPO Logistics", "Pilot Freight",
         "SOME UNKNOWN CARRIER", ""
     };
+
+    /// <summary>"golden compare all" prints every difference, not only the first 12 per customer.</summary>
+    public static bool ShowAll { get; set; }
+
+    /// <summary>"golden capture legacy" / "golden compare legacy": the same run with the ApplicationSettings tag
+    /// OrdersDataLegacyAsn = 1 (set inside the transaction only), against the baseline in Golden/legacy. It proves that
+    /// the fallback switch of SP_OrdersData gives the output of the former customer-id branches.</summary>
+    public static bool Legacy { get; set; }
 
     public static int Run(string mode)
     {
@@ -46,7 +63,7 @@ public static class Golden
         }
 
         string l_TestsDir = FindUp("eSyncMate.Processor.Tests.csproj");
-        string l_GoldenDir = Path.Combine(l_TestsDir, "Golden");
+        string l_GoldenDir = Legacy ? Path.Combine(l_TestsDir, "Golden", "legacy") : Path.Combine(l_TestsDir, "Golden");
         string l_ConnectionString = ReadDevConnection(Path.Combine(Directory.GetParent(l_TestsDir)!.FullName, "eSyncMate.Processor", "appsettings.json"));
 
         Directory.CreateDirectory(l_GoldenDir);
@@ -64,6 +81,12 @@ public static class Golden
             for (int i = 0; i < Customers.Length; i++)
                 InsertMockOrders(l_Connection, l_Transaction, Customers[i], i);
 
+            if (Legacy)
+            {
+                Execute(l_Connection, l_Transaction, "DELETE FROM ApplicationSettings WHERE TagName = 'OrdersDataLegacyAsn'");
+                Execute(l_Connection, l_Transaction, "INSERT INTO ApplicationSettings (TagName, TagValue, CreatedDate, CreatedUser) VALUES ('OrdersDataLegacyAsn', '1', GETDATE(), 1)");
+            }
+
             for (int i = 0; i < Customers.Length; i++)
             {
                 string l_Customer = Customers[i];
@@ -74,6 +97,12 @@ public static class Golden
                 {
                     File.WriteAllText(l_File, l_Now.ToString(Formatting.Indented) + Environment.NewLine);
                     Console.WriteLine($"captured  {l_Customer}  ({l_Now.Properties().Sum(p => ((JArray)p.Value).Sum(rs => ((JArray)rs["rows"]!).Count))} rows in {l_Now.Count} outputs)");
+                    continue;
+                }
+
+                if (!File.Exists(l_File) && Legacy)
+                {
+                    Console.WriteLine($"-         {l_Customer}  (no legacy baseline: this customer did not exist for the former procedure)");
                     continue;
                 }
 
@@ -90,10 +119,10 @@ public static class Golden
 
                 Console.WriteLine($"{(l_Diff.Count == 0 ? "SAME     " : "DIFFERENT")} {l_Customer}");
 
-                foreach (string l_Line in l_Diff.Take(12))
+                foreach (string l_Line in l_Diff.Take(ShowAll ? int.MaxValue : 12))
                     Console.WriteLine("            " + l_Line);
 
-                if (l_Diff.Count > 12)
+                if (!ShowAll && l_Diff.Count > 12)
                     Console.WriteLine($"            ... and {l_Diff.Count - 12} more");
 
                 l_Differences += l_Diff.Count;
@@ -124,6 +153,14 @@ public static class Golden
             l_CustomerId = 990000 + index;
             Execute(connection, transaction, "INSERT INTO Customers (Id, Name, ERPCustomerID, Marketplace, CreatedBy) VALUES (@id, @c, @c, 'GOLDEN MOCK', 1)",
                 ("@id", l_CustomerId), ("@c", customer));
+
+            // from P1-01 on the marketplace decides the ASN shape: the mock customer needs its code (MOR4778 is an Amazon customer)
+            Execute(connection, transaction, "IF COL_LENGTH('dbo.Customers', 'MarketplaceCode') IS NOT NULL EXEC sys.sp_executesql N'UPDATE dbo.Customers SET MarketplaceCode = @code WHERE Id = @id', N'@id INT, @code VARCHAR(30)', @id = @id, @code = @code",
+                ("@id", l_CustomerId), ("@code", (object?)MockCustomerCode.GetValueOrDefault(customer, "AMAZON") ?? DBNull.Value));
+
+            // a carrier code row of ONE customer wins over the marketplace rows (only for that customer)
+            if (customer == "ZZNEWAMZ")
+                Execute(connection, transaction, "IF OBJECT_ID('dbo.CarrierCodeMappings') IS NOT NULL EXEC sys.sp_executesql N'INSERT INTO dbo.CarrierCodeMappings (MarketplaceCode, ErpCustomerID, ErpShipMethod, MatchType, LevelOfService, ShippingMethod, Priority) VALUES (''AMAZON'', ''ZZNEWAMZ'', ''FEDEX GROUND'', ''EQUALS'', ''OVR'', ''Override Ground'', 10)'");
         }
 
         const string l_OrderSql = @"INSERT INTO Orders (Id, Status, CustomerId, OrderDate, OrderNumber, ExternalId, ShipToAddress2)

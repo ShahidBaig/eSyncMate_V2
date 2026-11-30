@@ -29,6 +29,11 @@ eTaskage task #00011. Working branch: `SF-00011` (from `main`).
   difference explained.
 - It refuses to run when `appsettings.json` does not point at the dev database.
 - Stop the local API first: a running `eSyncMate.Processor.exe` locks the build output.
+- `golden compare legacy` runs the same with the setting `OrdersDataLegacyAsn` = 1 (inside the transaction only) against
+  `Golden/legacy/` = the baseline of the client's former procedure. It proves the fallback switch.
+- Since P1-02 the baseline in `Golden/` is the marketplace version. Compared with `Golden/legacy/` it differs only in the two
+  intended points (single order re-transmit returns that order only; WAL4001MP has one result set). It also holds two
+  customers that exist nowhere: `ZZNEWAMZ` (new Amazon customer with one carrier override row) and `ZZNOCODE` (no marketplace code).
 - Not covered yet: `Sp_SCS_GetProductCatalog` and the upload payload builders (they need inventory mock data; added
   with the task that changes them).
 
@@ -39,6 +44,8 @@ All SQL scripts of this task go in this folder.
 |---|---|---|---|
 | `OB_00_Export_Live_Config.sql` | P0-01 | Read only. Nine grids: customers, partner groups, routes, route types per customer, connectors, flows, warehouse mapping, order field mappings, per-customer tables. Selects no secret. | Run at the client by the user 2026-11-30. Grids in `live-config/` (local only, git-ignored). |
 | `OB_01_Marketplaces.sql` (+ `_Verify`, `_Revert`) | P1-01 | Creates table `Marketplaces` (8 rows), adds `Customers.MarketplaceCode` and fills it for the 13 known customers. Only adds; re-runnable; dry run by default. | Applied on dev 2026-11-30 (apply, verify, revert, apply again). NOT run at the client yet: run it there before the API of this branch is deployed (the API also works without it and then keeps the old rule). |
+| `OB_02_CarrierCodeMappings.sql` (+ `_Verify`, `_Revert`) | P1-02 | Table `CarrierCodeMappings` (46 rows = today's CASE expressions per marketplace) and function `fn_ResolveCarrierCode`. Changes no behaviour on its own. The verify compares the table with the old CASE logic for 216 combinations. | Applied on dev 2026-11-30 (ALL EQUAL). Not at the client yet. |
+| `OB_03_SP_OrdersData_ByMarketplace.sql` (+ `_Verify`, `_Revert`) | P1-02 | `SP_OrdersData` ASN mode by marketplace. Keeps the former customer-id branches inside (setting `OrdersDataLegacyAsn` = 1 switches back). New optional parameter `@p_Legacy`. The verify calls old and new mode on the real data and compares. | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01 and OB_02 first. |
 
 Naming (sub-task numbers are the lead's):
 
@@ -100,3 +107,18 @@ Notes:
   (file encoding). It only affects the text of PRINT messages.
 - Still hard-coded per customer at the client, as the lead's report says: the customer lists in both cleanup procedures,
   the UNION in the view, and the seller ids in `Sp_GetAmazonSellerId` (four Amazon customers).
+
+## P1-02 notes (2026-11-30)
+
+- **Deployment order at the client**: OB_01 -> OB_02 -> OB_03, each as dry run first, each followed by its verify script.
+  OB_03's verify is the acceptance test there: every customer must show SAME.
+- **Switch back without a deployment**: ApplicationSettings tag `OrdersDataLegacyAsn` = `1`.
+- **Intended differences**: (1) single order re-transmit (`@p_OrderId`) now returns that order only for every marketplace
+  (before only Shopify); (2) WAL4001MP returns one result set.
+- **Existing "ShipCodes Mapping" feature**: the database already has `ShipCodeMappings`, `fn_ResolveShipCode`, a view, an
+  entity, `ShipCodesController` and a hidden screen (scripts 74 / 77 hide the menu). It maps per CUSTOMER and the client's
+  procedure does not use it. P1-02 follows the lead's design (new table per MARKETPLACE with customer overrides) and does not
+  touch it. To decide with the lead: point the hidden screen at `CarrierCodeMappings` and drop `ShipCodeMappings`, so there
+  is one mechanism.
+- The repo file `eSyncMate.Data/Procedures/SP_OrdersData.sql` still holds the client's live (customer-id) definition; it
+  is replaced by the marketplace version when OB_03 is deployed at the client.

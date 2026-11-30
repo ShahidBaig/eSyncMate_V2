@@ -22,7 +22,11 @@ void Check(string name, bool ok, string detail = "")
 
 // Task 00011 [P0-04]: "golden capture" / "golden compare" = baseline of the procedures on the dev database (mock orders, rolled back)
 if (args.Length > 0 && args[0].Equals("golden", StringComparison.OrdinalIgnoreCase))
+{
+    Golden.ShowAll = args.Contains("all", StringComparer.OrdinalIgnoreCase);
+    Golden.Legacy = args.Contains("legacy", StringComparer.OrdinalIgnoreCase);
     return Golden.Run(args.Length > 1 ? args[1] : "");
+}
 
 await AmazonTokenTests();
 MarketplaceTests();

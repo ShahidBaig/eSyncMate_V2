@@ -148,5 +148,28 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Not done from the lead's P1-01**: MarketplaceCode on the customer models / Customers screen (deferred to P4/P5).
 - The local API is running again on port 5000 (started for the browser check); stop it before the next build.
 
+### Step 12: Stage 2 - P1-02 CarrierCodeMappings + SP_OrdersData ASN mode by marketplace
+- **Design choice**: followed the lead (new table `CarrierCodeMappings`, marketplace rows + optional customer rows, columns
+  VARCHAR and an explicit `MatchType` EQUALS / LIKE / DEFAULT so the comparison is the same as the old CASE). Found an
+  existing hidden per-customer feature (`ShipCodeMappings`, `fn_ResolveShipCode`, ShipCodesController, hidden screen) and left
+  it untouched; noted in the README for the lead.
+- **Scripts** (task folder): `OB_02_CarrierCodeMappings.sql` (+Verify, +Revert), `OB_03_SP_OrdersData_ByMarketplace.sql`
+  (+Verify, +Revert). OB_03 was generated from the client's live procedure (former chain kept verbatim inside
+  `IF @l_UseLegacy = 1`); dry run uses SET NOEXEC ON so the procedure text is compiled but not executed.
+- **Procedure**: shapes WALMART / MIRAKL_BASIC / KNOT / AMAZON+MICHAELS+SHOPIFY / TARGETPLUS (default, also for a customer
+  without a code); carrier codes through `fn_ResolveCarrierCode`; `@p_OrderId` honoured in every shape; setting
+  `OrdersDataLegacyAsn` or new optional parameter `@p_Legacy` selects the former branches.
+- **Dev DB**: OB_02 and OB_03 applied (each: dry run, apply, verify, revert, apply again). Backups: `ZDB_OB_03_SP_OrdersData`.
+- **Proof**: OB_02 verify = 216 combinations ALL EQUAL (binary compare with the old CASE). Golden: batch ASN output identical
+  for all 13 customers; only differences = single order outputs (intended) and WAL4001MP result sets 2 -> 1 (intended).
+  `golden compare legacy` (setting = 1) against the ORIGINAL client baseline = NO DIFFERENCES. New baseline captured;
+  original kept in `Golden/legacy/`. Added mock customers ZZNEWAMZ (Amazon code only + one override row -> Amazon shape, OVR
+  code) and ZZNOCODE (Target shape). OB_03 verify on real dev history (order status SHIPPED / ASNERROR): all SAME
+  (AMA1005 184 rows, TAR6266P 46 + 33, MAC0149M 3, MIC1300MP 3, WAL4001MP 199 + the known second result set).
+- **Tests**: 27 checks pass; golden compare + golden compare legacy = NO DIFFERENCES; nothing left on dev after the runs.
+- **Browser**: API from the build on :5000, Orders screen loads. The ASN path itself cannot be shown in the browser without
+  calling a live marketplace, so the proof is the golden compare and the verify script.
+- **Not at the client yet**: OB_01, OB_02, OB_03 (user runs them, dry run first).
+
 ## Summary
 (fill at the end)
