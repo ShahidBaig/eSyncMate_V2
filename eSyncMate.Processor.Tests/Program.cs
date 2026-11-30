@@ -30,6 +30,7 @@ if (args.Length > 0 && args[0].Equals("golden", StringComparison.OrdinalIgnoreCa
 
 await AmazonTokenTests();
 MarketplaceTests();
+FeedTableTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -66,6 +67,65 @@ void MarketplaceTests()
     }
 
     Check("customer id with a quote is handled as a value, not as SQL", eSyncMate.DB.Entities.Marketplaces.GetShipNodeTable(l_Connection, "x' OR '1'='1") == null);
+}
+
+// ── Task 00011 [P1-03]: tables of a new customer, feed view and cleanup list (dev database, everything rolled back) ──
+void FeedTableTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P1-03] Sp_EnsureCustomerFeedTables, feed view, cleanup list ==");
+
+    string l_ConnectionString;
+
+    try { l_ConnectionString = Golden.DevConnection(); }
+    catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
+
+    using System.Data.SqlClient.SqlConnection l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+
+    l_Connection.Open();
+
+    object? Scalar(System.Data.SqlClient.SqlTransaction? transaction, string sql)
+    {
+        using System.Data.SqlClient.SqlCommand l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection, transaction) { CommandTimeout = 300 };
+        return l_Command.ExecuteScalar();
+    }
+
+    if (Scalar(null, "SELECT OBJECT_ID('dbo.Sp_EnsureCustomerFeedTables')") is DBNull)
+    {
+        Console.WriteLine("SKIP  OB_04_CustomerFeedTables.sql is not applied on this database");
+        return;
+    }
+
+    int l_TablesBefore = Convert.ToInt32(Scalar(null, "SELECT COUNT(*) FROM sys.sql_expression_dependencies WHERE referencing_id = OBJECT_ID('dbo.VW_AllSCSInventoryFeedData')"));
+
+    using (System.Data.SqlClient.SqlTransaction l_Transaction = l_Connection.BeginTransaction())
+    {
+        try
+        {
+            Scalar(l_Transaction, "INSERT INTO Customers (Id, Name, ERPCustomerID, Marketplace, CreatedBy) VALUES (990098, 'ZZTEST02', 'ZZTEST02', 'P1-03 TEST', 1)");
+
+            Check("new customer: first call creates both tables", (string?)Scalar(l_Transaction, "DECLARE @r TABLE (c VARCHAR(50), d SYSNAME, ds VARCHAR(20), l SYSNAME, ls VARCHAR(20), n INT); INSERT INTO @r EXEC dbo.Sp_EnsureCustomerFeedTables 'ZZTEST02'; SELECT ds + '/' + ls FROM @r") == "created/created");
+            Check("second call changes nothing", (string?)Scalar(l_Transaction, "DECLARE @r TABLE (c VARCHAR(50), d SYSNAME, ds VARCHAR(20), l SYSNAME, ls VARCHAR(20), n INT); INSERT INTO @r EXEC dbo.Sp_EnsureCustomerFeedTables 'ZZTEST02'; SELECT ds + '/' + ls FROM @r") == "already there/already there");
+            Check("the feed view reads the new data table", Convert.ToInt32(Scalar(l_Transaction, "SELECT COUNT(*) FROM sys.sql_expression_dependencies WHERE referencing_id = OBJECT_ID('dbo.VW_AllSCSInventoryFeedData') AND referenced_entity_name = 'SCSInventoryFeedData_ZZTEST02'")) == 1);
+            Check("the view kept every table it read before", Convert.ToInt32(Scalar(l_Transaction, "SELECT COUNT(*) FROM sys.sql_expression_dependencies WHERE referencing_id = OBJECT_ID('dbo.VW_AllSCSInventoryFeedData')")) == l_TablesBefore + 1);
+            Check("both nightly cleanups will include the new customer", (string?)Scalar(l_Transaction, "SELECT CAST(HasDataTable AS VARCHAR(1)) + CAST(HasLogTable AS VARCHAR(1)) FROM dbo.fn_CustomerFeedTables() WHERE CustomerID = 'ZZTEST02'") == "11");
+
+            foreach ((string Id, int Error, string Case) l_Bad in new[] { ("BAD-ID", 51402, "characters other than letters, digits and _"), ("NOSUCHCUSTOMER", 51403, "customer that is not in Customers"), ("x]; DROP TABLE Orders;--", 51402, "SQL in the id") })
+            {
+                int l_Number = Convert.ToInt32(Scalar(l_Transaction, "DECLARE @e INT = 0; BEGIN TRY EXEC dbo.Sp_EnsureCustomerFeedTables '" + l_Bad.Id.Replace("'", "''") + "'; END TRY BEGIN CATCH SET @e = ERROR_NUMBER(); END CATCH; SELECT @e"));
+
+                Check($"refused: {l_Bad.Case}", l_Number == l_Bad.Error, $"error {l_Number}");
+            }
+        }
+        finally
+        {
+            l_Transaction.Rollback();
+        }
+    }
+
+    Check("after the rollback: no test table, no test customer, the view as before",
+        Convert.ToInt32(Scalar(null, "SELECT (SELECT COUNT(*) FROM sys.tables WHERE name LIKE '%ZZTEST02%') + (SELECT COUNT(*) FROM Customers WHERE ERPCustomerID = 'ZZTEST02')")) == 0
+        && Convert.ToInt32(Scalar(null, "SELECT COUNT(*) FROM sys.sql_expression_dependencies WHERE referencing_id = OBJECT_ID('dbo.VW_AllSCSInventoryFeedData')")) == l_TablesBefore);
 }
 
 // ── Task 00011 [P2-03]: Amazon token per customer, marketplace / seller id from the connector ──────────────────

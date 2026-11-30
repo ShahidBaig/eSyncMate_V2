@@ -171,5 +171,22 @@ Analyse the lead's two documents and produce one final development plan for revi
   calling a live marketplace, so the proof is the golden compare and the verify script.
 - **Not at the client yet**: OB_01, OB_02, OB_03 (user runs them, dry run first).
 
+### Step 13: Stage 2 - P1-03 per-customer feed tables, feed view, nightly cleanup
+- **Script**: `OB_04_CustomerFeedTables.sql` (+Verify, +Revert), generated from the client's cleanup procedures (their text kept,
+  only the hard-coded `@Customers` VALUES list replaced by a SELECT from `fn_CustomerFeedTables()`).
+- **Objects**: `fn_CustomerFeedTables()` = all customers (ids with letters / digits / _) UNION the data tables the view reads
+  today (via sys.sql_expression_dependencies), so the view never loses a table and junk tables (`_Old`, `_NEW`, `_MOCKTEST`)
+  are not picked up; `Sp_RebuildAllFeedDataView` (@p_Silent, @p_TablesInView OUTPUT); `Sp_EnsureCustomerFeedTables @p_CustomerID`
+  (DDL of Shopify script 02; refuses ids with other characters and ids not in Customers).
+- **Deviation from the lead's wording**: the view is built from customers' tables, not from every table named
+  `SCSInventoryFeedData_%` (dev has five non-customer tables with that prefix).
+- **Dev**: dry run (no "WILL BE" rows), apply, verify, revert, apply again. View rows 34342 before = after, 13 tables.
+  Ensure tested for a new customer inside a rolled-back transaction (tables + 4 indexes created, view 14 tables, row visible
+  through the view, bad ids refused with 51402 / 51403). Both cleanup procedures executed inside a transaction (13 data
+  tables, 11 log tables processed, 0 failed) and rolled back: 34342 feed rows and 200025 log rows unchanged.
+- **Issue fixed**: nested INSERT ... EXEC (error 8164) - the rebuild now returns its count through an OUTPUT parameter.
+- **Tests**: 9 new checks (36 in total, all PASS); golden compare = NO DIFFERENCES. **Browser**: Inventory Feed Summary loads.
+- Backups on dev: `ZDB_OB_04_Definitions`. Not at the client yet.
+
 ## Summary
 (fill at the end)
