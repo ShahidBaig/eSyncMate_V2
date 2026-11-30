@@ -277,5 +277,11 @@ Analyse the lead's two documents and produce one final development plan for revi
   a customer name; the test ignores the description, which names the source customer on purpose.
 - **Result**: 133 checks PASS, golden unchanged; drafts written locally for amazon, walmart, shopify (not committed).
 
+### Step 22: P3-02 fix - lowercase headers leaked into two local drafts
+- Comparing all 11 drafts showed the Target seller id / x-api-key / x-seller-token in the local (git-ignored) drafts of
+  TAR6266P / TAR6266PAH: headers stored as name/value (lowercase) were missed by the extractor and its leak check.
+- Deleted the drafts; fixed extractor + validator (no case, secret-like names, placeholders inside URLs, SPARS by AuthType,
+  Realm not secret); tests extended to both Target customers. 147 PASS, golden unchanged. All drafts regenerated.
+
 ## Summary
 (fill at the end)

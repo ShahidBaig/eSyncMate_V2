@@ -75,18 +75,36 @@ namespace eSyncMate.Processor.Provisioning
                 // a secret value must come from a field or the platform, never be written in the template
                 foreach (string l_SecretKey in new[] { "ConsumerKey", "ConsumerSecret", "Token", "TokenSecret", "Password", "ConnectionString" })
                 {
-                    string? l_Value = (string?)l_Connector.Data[l_SecretKey];
+                    string? l_Value = (string?)l_Connector.Data.GetValue(l_SecretKey, StringComparison.OrdinalIgnoreCase);
 
                     if (!string.IsNullOrEmpty(l_Value) && !s_Placeholder.IsMatch(l_Value))
                         Problem($"connector \"{l_Connector.Id}\": data.{l_SecretKey} holds a value; secrets must be a {{{{placeholder}}}}");
                 }
 
-                foreach (var l_Header in (l_Connector.Data["Headers"] as Newtonsoft.Json.Linq.JArray) ?? new Newtonsoft.Json.Linq.JArray())
+                // "Name"/"Value" and "name"/"value" both occur in stored connectors
+                foreach (var l_Header in (l_Connector.Data.GetValue("Headers", StringComparison.OrdinalIgnoreCase) as Newtonsoft.Json.Linq.JArray)?.OfType<Newtonsoft.Json.Linq.JObject>() ?? Enumerable.Empty<Newtonsoft.Json.Linq.JObject>())
                 {
-                    string? l_Value = (string?)l_Header["Value"];
+                    string? l_Value = (string?)l_Header.GetValue("Value", StringComparison.OrdinalIgnoreCase);
 
                     if (!string.IsNullOrEmpty(l_Value) && !s_Placeholder.IsMatch(l_Value) && l_Value.Length >= 16)
-                        Problem($"connector \"{l_Connector.Id}\": header \"{l_Header["Name"]}\" holds a long fixed value; secrets must be a {{{{placeholder}}}}");
+                        Problem($"connector \"{l_Connector.Id}\": header \"{l_Header.GetValue("Name", StringComparison.OrdinalIgnoreCase)}\" holds a long fixed value; secrets must be a {{{{placeholder}}}}");
+                }
+
+                // any other value under a secret-like name (x-api-key, x-seller-token, ClientSecret, ...)
+                foreach (Newtonsoft.Json.Linq.JProperty l_Property in l_Connector.Data.Descendants().OfType<Newtonsoft.Json.Linq.JProperty>()
+                             .Where(x => x.Value.Type == Newtonsoft.Json.Linq.JTokenType.String && TemplateExtractor.IsSecretName(x.Name)))
+                {
+                    string l_Value = (string)l_Property.Value!;
+                    if (l_Value.Length >= 6 && !s_Placeholder.IsMatch(l_Value))
+                        Problem($"connector \"{l_Connector.Id}\": {l_Property.Path} holds a value; secrets must be a {{{{placeholder}}}}");
+                }
+
+                foreach (var l_Pair in new[] { "Headers", "Parmeters" }.SelectMany(a => (l_Connector.Data.GetValue(a, StringComparison.OrdinalIgnoreCase) as Newtonsoft.Json.Linq.JArray)?.OfType<Newtonsoft.Json.Linq.JObject>() ?? Enumerable.Empty<Newtonsoft.Json.Linq.JObject>()))
+                {
+                    string l_Name = (string?)l_Pair.GetValue("Name", StringComparison.OrdinalIgnoreCase) ?? string.Empty;
+                    string l_Value = (string?)l_Pair.GetValue("Value", StringComparison.OrdinalIgnoreCase) ?? string.Empty;
+                    if (TemplateExtractor.IsSecretName(l_Name) && l_Value.Length >= 6 && !s_Placeholder.IsMatch(l_Value))
+                        Problem($"connector \"{l_Connector.Id}\": \"{l_Name}\" holds a value; secrets must be a {{{{placeholder}}}}");
                 }
             }
 

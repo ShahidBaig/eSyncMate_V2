@@ -625,7 +625,7 @@ void ExtractorTests()
     try { l_ConnectionString = Golden.DevConnection(); }
     catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
 
-    foreach (string l_Customer in new[] { "AMA1006", "WAL4001MPCA", "WKE1000" })
+    foreach (string l_Customer in new[] { "AMA1006", "WAL4001MPCA", "WKE1000", "TAR6266P", "TAR6266PAH" })
     {
         eSyncMate.Processor.Provisioning.TemplateExtractor.Result l_Draft;
 
@@ -648,7 +648,10 @@ void ExtractorTests()
                 try { l_Data = Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Convert.ToString(l_Reader[0]) ?? "{}", CommonUtils.EncryptionKey) ?? "{}"); }
                 catch { continue; }
                 foreach (string l_Property in new[] { "ConsumerKey", "ConsumerSecret", "Token", "TokenSecret", "Password", "ConnectionString" })
-                    if ((string?)l_Data[l_Property] is string l_Value && l_Value.Length >= 6) l_Secrets.Add(l_Value);
+                    if ((string?)l_Data.GetValue(l_Property, StringComparison.OrdinalIgnoreCase) is string l_Value && l_Value.Length >= 6) l_Secrets.Add(l_Value);
+                // headers in both spellings ("Name"/"Value" and "name"/"value"): every value of 16+ characters is a secret here
+                foreach (var l_Header in (l_Data.GetValue("Headers", StringComparison.OrdinalIgnoreCase) as Newtonsoft.Json.Linq.JArray)?.OfType<Newtonsoft.Json.Linq.JObject>() ?? Enumerable.Empty<Newtonsoft.Json.Linq.JObject>())
+                    if ((string?)l_Header.GetValue("Value", StringComparison.OrdinalIgnoreCase) is string l_Value && l_Value.Length >= 16) l_Secrets.Add(l_Value);
             }
         }
 
@@ -656,7 +659,7 @@ void ExtractorTests()
         Check($"{l_Customer}: none of its {l_Secrets.Count} connector secrets is in the draft", l_Secrets.Count > 0 && l_Secrets.All(s => !l_Draft.Json.Contains(s)));
         Check($"{l_Customer}: the customer id is a placeholder everywhere", !System.Text.RegularExpressions.Regex.IsMatch(l_Draft.Json.Replace(l_Template.Description, ""), @"(?<![A-Za-z0-9])" + l_Customer + @"(?![A-Za-z0-9])"));   // the description names the source on purpose
         Check($"{l_Customer}: SPARS and database connectors are copied from the platform", l_Template.Connectors.Where(c => c.Data.Value<string>("ConnectivityType") == "SqlServer").All(c => c.CopyFrom == "platform.db")
-            && l_Template.Routes.Where(r => r.Source.Party == "SPARS").All(r => l_Template.Connectors.Single(c => c.Id == r.Source.Connector).CopyFrom != null));
+            && l_Template.Routes.Where(r => r.Source.Party == "SPARS" && r.RouteType.StartsWith("SCS")).All(r => l_Template.Connectors.Single(c => c.Id == r.Source.Connector).CopyFrom != null));
 
         var l_Problems = eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Template, l_ConnectionString)
             .Where(p => !p.Contains("is in no flow")).ToList();     // a reference customer without flows is reported as a note, not an error of the extractor
@@ -667,6 +670,18 @@ void ExtractorTests()
     try { eSyncMate.Processor.Provisioning.TemplateExtractor.Extract(l_ConnectionString, CommonUtils.EncryptionKey, "NO-SUCH-CUSTOMER", "x"); }
     catch (InvalidOperationException) { l_Refused = true; }
     Check("an unknown customer is refused", l_Refused);
+
+    // the validator finds secrets under any secret-like name, in either spelling
+    var l_Leaky = new eSyncMate.Processor.Provisioning.MarketplaceTemplate { Key = "leaky", IsBlock = true };
+    l_Leaky.Connectors.Add(new eSyncMate.Processor.Provisioning.TemplateConnector { Id = "c", Name = "c", ConnectorType = "eSyncMate",
+        Data = Newtonsoft.Json.Linq.JObject.Parse(@"{ ""ConnectivityType"": ""Rest"", ""Headers"": [ { ""name"": ""x-api-key"", ""value"": ""0123456789abcdef0123"" } ], ""Parmeters"": [ { ""Name"": ""client_secret"", ""Value"": ""abcdef12"" } ], ""Extra"": { ""apiKey"": ""zzzzzzzz"" } }") });
+    string l_LeakProblems = string.Join(" | ", eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Leaky));
+    Check("validator: a lowercase header \"value\" with a key is refused", l_LeakProblems.Contains("header \"x-api-key\""));
+    Check("validator: a secret parameter is refused", l_LeakProblems.Contains("\"client_secret\" holds a value"));
+    Check("validator: a secret-like name deeper in the data is refused", l_LeakProblems.Contains("Extra.apiKey holds a value"));
+    Check("IsSecretName: keys and tokens yes, KeyFieldName / AuthType no", eSyncMate.Processor.Provisioning.TemplateExtractor.IsSecretName("x-seller-token")
+        && eSyncMate.Processor.Provisioning.TemplateExtractor.IsSecretName("ClientSecret") && !eSyncMate.Processor.Provisioning.TemplateExtractor.IsSecretName("KeyFieldName")
+        && !eSyncMate.Processor.Provisioning.TemplateExtractor.IsSecretName("AuthType") && !eSyncMate.Processor.Provisioning.TemplateExtractor.IsSecretName("x-seller-id"));
 
     Check("CamelCase makes valid ids", eSyncMate.Processor.Provisioning.TemplateExtractor.CamelCase("SCSFullInventoryFeed") == "scsFullInventoryFeed"
         && eSyncMate.Processor.Provisioning.TemplateExtractor.CamelCase("Amazon - Get Token") == "amazonGetToken");

@@ -275,3 +275,19 @@ machine against dev:
   shop while the other Shopify connectors point at esyncmate-dev-store.
 - Tests: 17 (133 in total, all PASS); golden compare unchanged.
 
+### P3-02 fix (2026-11-30): headers in lowercase leaked into local drafts
+
+- Found while comparing the drafts of all 11 customers: the Target connectors store headers as `name` / `value` (lowercase);
+  the extractor and its leak check only looked at `Name` / `Value`. The drafts of TAR6266P and TAR6266PAH (git-ignored, never
+  committed or sent) held the Target seller id, x-api-key and x-seller-token. Deleted; all drafts regenerated with the fix.
+- Fix: property names compared without case everywhere (extractor, leak check, validator); headers handled on every connector
+  (also those copied from the platform); any header / parameter / property with a secret-like name (key, token, secret,
+  password, signature, credential, bearer, authorization) becomes a secret field; values that became fields are replaced inside
+  other texts too (Target URLs contain the seller id -> `https://api.target.com/.../sellers/{{headerXSellerId}}/`);
+  SPARS connectors recognised by `AuthType = SPARSGetToken` (not by the route's party: route 18 "Target - Request Item Types
+  Report" names SPARS as source but calls the Target API - reported as a note). Realm is not a secret (it is the host name).
+- Tests: TAR6266P and TAR6266PAH added (50 secrets each, none in the draft), validator checks for lowercase headers, secret
+  parameters and deeper secret-like names. 147 checks PASS.
+- These dev Target values are copies of the client's (dev was refreshed from production). They appeared only in this
+  developer session; they are part of the Target key rotation already open for the lead.
+

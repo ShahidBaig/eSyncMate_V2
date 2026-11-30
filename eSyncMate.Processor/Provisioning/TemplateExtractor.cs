@@ -27,7 +27,8 @@ namespace eSyncMate.Processor.Provisioning
             public List<string> Notes { get; set; } = new();
         }
 
-        private static readonly string[] SecretProperties = { "ConsumerKey", "ConsumerSecret", "Token", "TokenSecret", "Password", "ConnectionString", "Realm" };
+        // Realm is not a secret: on the Target connectors it is the host name, which is also in BaseUrl
+        private static readonly string[] SecretProperties = { "ConsumerKey", "ConsumerSecret", "Token", "TokenSecret", "Password", "ConnectionString" };
         private static readonly string[] PlatformOwnedProperties = { "BaseUrl", "ConsumerKey", "ConsumerSecret", "Token", "TokenSecret", "Password", "Username", "ConnectionString", "Realm", "AuthType" };
         private static readonly string[] CustomerParameterWords = { "seller", "shop", "store", "account", "brand", "partner" };
         private const int LongHeaderValue = 16;
@@ -151,49 +152,80 @@ namespace eSyncMate.Processor.Provisioning
 
                 CollectSecrets(l_Data, l_SecretValues);
 
-                string l_Connectivity = (string?)l_Data["ConnectivityType"] ?? string.Empty;
+                // property names are compared without case: connectors hold both "Name"/"Value" and "name"/"value" headers
+                string l_Connectivity = Get(l_Data, "ConnectivityType") ?? string.Empty;
                 string? l_CopyFrom = l_Connectivity == ConnectorTypesEnum.SqlServer.ToString() ? "platform.db"
-                                   : l_ConnectorParties[l_Id].Contains(TemplateRouteEnd.PartySpars) ? "platform.spars" : null;
+                                   : string.Equals(Get(l_Data, "AuthType"), "SPARSGetToken", StringComparison.OrdinalIgnoreCase) ? "platform.spars" : null;
+
+                if (l_CopyFrom == null && l_ConnectorParties[l_Id].Contains(TemplateRouteEnd.PartySpars))
+                    l_Result.Notes.Add($"connector \"{l_Key}\" is on the SPARS side of a route but does not use SPARS authentication - check the route's parties");
 
                 if (l_CopyFrom != null)
                 {
                     foreach (string l_Property in PlatformOwnedProperties)
-                        l_Data.Remove(l_Property);
+                        Remove(l_Data, l_Property);
                 }
                 else
                 {
                     foreach (string l_Property in SecretProperties.Concat(new[] { "Username" }))
                     {
-                        string? l_Value = (string?)l_Data[l_Property];
+                        string? l_Value = Get(l_Data, l_Property);
                         if (string.IsNullOrEmpty(l_Value)) continue;
 
-                        bool l_IsSecret = l_Property != "Username";
-                        l_Data[l_Property] = "{{" + FieldFor(l_Value, l_Property, l_IsSecret ? TemplateField.TypeSecret : TemplateField.TypeText, $"{SplitWords(l_Property)} ({l_Label})", false) + "}}";
+                        bool l_IsSecret = !l_Property.Equals("Username", StringComparison.OrdinalIgnoreCase);
+                        Set(l_Data, l_Property, "{{" + FieldFor(l_Value, l_Property, l_IsSecret ? TemplateField.TypeSecret : TemplateField.TypeText, $"{SplitWords(l_Property)} ({l_Label})", false) + "}}");
                     }
 
-                    string? l_BaseUrl = (string?)l_Data["BaseUrl"];
-                    if (!string.IsNullOrEmpty(l_BaseUrl))
-                        l_Data["BaseUrl"] = "{{" + FieldFor(l_BaseUrl, "baseUrl", TemplateField.TypeUrl, $"Base URL ({l_Label})", true) + "}}";
-
-                    foreach (JObject l_Header in (l_Data["Headers"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
-                    {
-                        string? l_Value = (string?)l_Header["Value"];
-                        if (string.IsNullOrEmpty(l_Value) || l_Value.Length < LongHeaderValue) continue;
-                        l_Header["Value"] = "{{" + FieldFor(l_Value, "header " + (string?)l_Header["Name"], TemplateField.TypeSecret, $"Header {(string?)l_Header["Name"]} ({l_Label})", false) + "}}";
-                    }
-
-                    foreach (JObject l_Parameter in (l_Data["Parmeters"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
-                    {
-                        string l_ParameterName = (string?)l_Parameter["Name"] ?? string.Empty;
-                        string? l_Value = (string?)l_Parameter["Value"];
-                        if (string.IsNullOrEmpty(l_Value) || Generalise(l_Value) != l_Value) continue;
-
-                        if (CustomerParameterWords.Any(w => l_ParameterName.Contains(w, StringComparison.OrdinalIgnoreCase)))
-                            l_Parameter["Value"] = "{{" + FieldFor(l_Value, l_ParameterName, TemplateField.TypeText, $"{SplitWords(l_ParameterName)} ({l_Label})", false) + "}}";
-                        else if (l_Value.Length >= LongHeaderValue && Regex.IsMatch(l_Value, @"^[A-Za-z0-9+/=_\-\.]+$") && Regex.IsMatch(l_Value, @"\d") && Regex.IsMatch(l_Value, "[A-Za-z]"))
-                            l_Result.Notes.Add($"connector \"{l_Key}\": parameter \"{l_ParameterName}\" holds a long code - check whether it is customer-specific");
-                    }
                 }
+
+                // headers: on EVERY connector (a connector copied from the platform can still carry its own keys)
+                foreach (JObject l_Header in Pairs(l_Data, "Headers"))
+                {
+                    string l_HeaderName = Get(l_Header, "Name") ?? string.Empty;
+                    string? l_Value = Get(l_Header, "Value");
+                    if (string.IsNullOrEmpty(l_Value) || l_Value.Contains("{{")) continue;
+                    if (l_Value.Length < LongHeaderValue && !IsSecretName(l_HeaderName)) continue;
+
+                    string l_Type = IsCustomerName(l_HeaderName) && !IsSecretName(l_HeaderName) ? TemplateField.TypeText : TemplateField.TypeSecret;
+                    Set(l_Header, "Value", "{{" + FieldFor(l_Value, "header " + l_HeaderName, l_Type, $"Header {l_HeaderName} ({l_Label})", false) + "}}");
+                }
+
+                foreach (JObject l_Parameter in Pairs(l_Data, "Parmeters"))
+                {
+                    string l_ParameterName = Get(l_Parameter, "Name") ?? string.Empty;
+                    string? l_Value = Get(l_Parameter, "Value");
+                    if (string.IsNullOrEmpty(l_Value) || l_Value.Contains("{{") || Generalise(l_Value) != l_Value) continue;
+
+                    if (IsSecretName(l_ParameterName))
+                        Set(l_Parameter, "Value", "{{" + FieldFor(l_Value, l_ParameterName, TemplateField.TypeSecret, $"{SplitWords(l_ParameterName)} ({l_Label})", false) + "}}");
+                    else if (IsCustomerName(l_ParameterName))
+                        Set(l_Parameter, "Value", "{{" + FieldFor(l_Value, l_ParameterName, TemplateField.TypeText, $"{SplitWords(l_ParameterName)} ({l_Label})", false) + "}}");
+                    else if (l_Value.Length >= LongHeaderValue && Regex.IsMatch(l_Value, @"^[A-Za-z0-9+/=_\-\.]+$") && Regex.IsMatch(l_Value, @"\d") && Regex.IsMatch(l_Value, "[A-Za-z]"))
+                        l_Result.Notes.Add($"connector \"{l_Key}\": parameter \"{l_ParameterName}\" holds a long code - check whether it is customer-specific");
+                }
+
+                // anything else under a secret-like property name (e.g. "apiKey" deeper in the data)
+                foreach (JProperty l_Property in l_Data.Descendants().OfType<JProperty>().Where(x => x.Value.Type == JTokenType.String && IsSecretName(x.Name)).ToList())
+                {
+                    string l_Value = (string)l_Property.Value!;
+                    if (l_Value.Length < 6 || l_Value.Contains("{{")) continue;
+                    l_Property.Value = "{{" + FieldFor(l_Value, l_Property.Name, TemplateField.TypeSecret, $"{SplitWords(l_Property.Name)} ({l_Label})", false) + "}}";
+                }
+
+                foreach (JValue l_Text in l_Data.Descendants().OfType<JValue>().Where(v => v.Type == JTokenType.String).ToList())
+                {
+                    string l_Value = (string)l_Text!;
+                    foreach (var l_Field in l_FieldByValue.Where(f => !f.Key.StartsWith(TemplateField.TypeUrl + "|")).OrderByDescending(f => f.Key.Length))
+                    {
+                        string l_FieldValue = l_Field.Key.Substring(l_Field.Key.IndexOf('|') + 1);
+                        if (l_FieldValue.Length >= 6 && l_Value != "{{" + l_Field.Value + "}}")
+                            l_Value = l_Value.Replace(l_FieldValue, "{{" + l_Field.Value + "}}", StringComparison.Ordinal);
+                    }
+                    l_Text.Value = l_Value;
+                }
+
+                if (l_CopyFrom == null && Get(l_Data, "BaseUrl") is string l_BaseUrl && l_BaseUrl.Length > 0 && !l_BaseUrl.Contains("{{"))
+                    Set(l_Data, "BaseUrl", "{{" + FieldFor(l_BaseUrl, "baseUrl", TemplateField.TypeUrl, $"Base URL ({l_Label})", true) + "}}");
 
                 GeneraliseStrings(l_Data, Generalise);
 
@@ -292,23 +324,59 @@ namespace eSyncMate.Processor.Provisioning
             string l_Json = JsonConvert.SerializeObject(l_Template, Formatting.Indented, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
 
             foreach (string l_Secret in l_SecretValues.Where(v => v.Length >= 6))
-                if (l_Json.Contains(l_Secret, StringComparison.Ordinal) || l_Json.Contains(JsonConvert.ToString(l_Secret).Trim('"'), StringComparison.Ordinal))
-                    throw new InvalidOperationException("REFUSED: a secret value would be written into the draft. Nothing was written.");
+            {
+                if (!l_Json.Contains(l_Secret, StringComparison.Ordinal) && !l_Json.Contains(JsonConvert.ToString(l_Secret).Trim('"'), StringComparison.Ordinal))
+                    continue;
+
+                // say where (JSON path), never what
+                string l_Where = string.Join(", ", JObject.Parse(l_Json).Descendants().OfType<JValue>()
+                                     .Where(v => v.Type == JTokenType.String && ((string)v!).Contains(l_Secret, StringComparison.Ordinal)).Select(v => v.Path).Take(5));
+                throw new InvalidOperationException($"REFUSED: a secret value would be written into the draft at {l_Where}. Nothing was written.");
+            }
 
             l_Result.Template = l_Template;
             l_Result.Json = l_Json;
             return l_Result;
         }
 
-        // every value that must never appear in a draft
+        // every value that must never appear in a draft (property names without case)
         private static void CollectSecrets(JObject data, HashSet<string> secrets)
         {
             foreach (string l_Property in SecretProperties.Concat(new[] { "Username" }))
-                if ((string?)data[l_Property] is string l_Value && l_Value.Length > 0) secrets.Add(l_Value);
+                if (Get(data, l_Property) is string l_Value && l_Value.Length > 0) secrets.Add(l_Value);
 
-            foreach (JObject l_Header in (data["Headers"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
-                if ((string?)l_Header["Value"] is string l_Value && l_Value.Length >= LongHeaderValue) secrets.Add(l_Value);
+            foreach (string l_Array in new[] { "Headers", "Parmeters" })
+                foreach (JObject l_Pair in Pairs(data, l_Array))
+                    if (Get(l_Pair, "Value") is string l_Value && l_Value.Length > 0
+                        && ((l_Array == "Headers" && l_Value.Length >= LongHeaderValue) || IsSecretName(Get(l_Pair, "Name") ?? string.Empty)))
+                        secrets.Add(l_Value);
+
+            foreach (JProperty l_Property in data.Descendants().OfType<JProperty>().Where(x => x.Value.Type == JTokenType.String && IsSecretName(x.Name)))
+                if (((string)l_Property.Value!).Length >= 6) secrets.Add((string)l_Property.Value!);
         }
+
+        private static readonly Regex s_SecretName = new(@"key|token|secret|password|passwd|pwd|signature|credential|bearer|authorization", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>A property / header / parameter name that holds a secret (x-api-key, x-seller-token, ClientSecret, Authorization, ...).</summary>
+        public static bool IsSecretName(string name) => s_SecretName.IsMatch(name ?? string.Empty) && !Regex.IsMatch(name ?? string.Empty, @"^(KeyFieldName|AuthType|ContentType)$", RegexOptions.IgnoreCase);
+
+        private static bool IsCustomerName(string name) => CustomerParameterWords.Any(w => (name ?? string.Empty).Contains(w, StringComparison.OrdinalIgnoreCase));
+
+        private static string? Get(JObject o, string name) => o.GetValue(name, StringComparison.OrdinalIgnoreCase) is JValue { Type: JTokenType.String } v ? (string?)v : null;
+
+        private static void Set(JObject o, string name, string value)
+        {
+            JProperty? l_Property = o.Properties().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (l_Property != null) l_Property.Value = value; else o[name] = value;
+        }
+
+        private static void Remove(JObject o, string name)
+        {
+            foreach (JProperty l_Property in o.Properties().Where(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList())
+                l_Property.Remove();
+        }
+
+        private static IEnumerable<JObject> Pairs(JObject o, string arrayName) => (o.GetValue(arrayName, StringComparison.OrdinalIgnoreCase) as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>();
 
         private static void GeneraliseStrings(JContainer token, Func<string, string> generalise)
         {
