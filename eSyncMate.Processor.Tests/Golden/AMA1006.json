@@ -469,7 +469,32 @@
         "ValueType",
         "Priority"
       ],
-      "rows": []
+      "rows": [
+        [
+          "AMA1006",
+          "ShipDate",
+          "$.LatestShipDate",
+          "$.LatestShipDate",
+          "ISO_DATE",
+          "1"
+        ],
+        [
+          "AMA1006",
+          "ShippingAgentCode",
+          "$.ShipmentServiceLevelCategory",
+          "$.ShipmentServiceLevelCategory",
+          "TEXT",
+          "1"
+        ],
+        [
+          "AMA1006",
+          "WarehouseCode",
+          "$.DefaultShipFromLocationAddress.Name",
+          "$.DefaultShipFromLocationAddress.Name",
+          "FIRST_TOKEN",
+          "1"
+        ]
+      ]
     }
   ],
   "Sp_GetAmazonSellerId": [

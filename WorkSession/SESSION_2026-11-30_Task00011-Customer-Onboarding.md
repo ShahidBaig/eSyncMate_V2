@@ -188,5 +188,19 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Tests**: 9 new checks (36 in total, all PASS); golden compare = NO DIFFERENCES. **Browser**: Inventory Feed Summary loads.
 - Backups on dev: `ZDB_OB_04_Definitions`. Not at the client yet.
 
+### Step 14: Stage 2 - P1-04 OrderFieldMappings marketplace defaults
+- **Script**: `OB_05_OrderFieldMappings.sql` (+Verify, +Revert). Column `MarketplaceCode`, `CustomerID` NULL allowed, 21
+  marketplace rows (values of script 64 per marketplace), `fn_OrderFieldMappingsFor(@p_CustomerID)`, new `Sp_GetOrderFieldMappings`.
+- **C#**: `eSyncMate.DB/Entities/Orders.cs` - the order list query reads `dbo.fn_OrderFieldMappingsFor(P.ERPCustomerID)` when the
+  function exists (`HasFieldMappingFunction`, positive result cached), former SQL otherwise.
+- **Seed**: `eSyncMate.Data/Procedures/64_Create_OrderFieldMappings.sql` no longer deletes; inserts missing rows only.
+- **Dev**: dry run (Plan 3: AMA1006 and WAL4001MPCA "CHANGES", all others unchanged), apply, verify (14 OK), revert, apply again.
+  Revert first failed ("ALTER COLUMN CustomerID failed because one or more objects access this column") and rolled back; fixed by
+  dropping / re-creating the index inside the revert. Code tested against the reverted DB too (old rule, tests skip cleanly).
+- **Golden**: only `Sp_GetOrderFieldMappings` of AMA1006, WAL4001MPCA, ZZNEWAMZ changed (0 -> 3 rows); both baselines recaptured.
+- **Tests**: 9 new checks (45 in total, all PASS). **Browser**: Orders screen, dev order 9900009 (WAL4001MPCA, had no mapping
+  rows): the order dialog shows Ship Date 3/11/2025 = the payload value computed in SQL. Dialog closed without saving.
+- Not at the client yet.
+
 ## Summary
 (fill at the end)

@@ -31,6 +31,7 @@ if (args.Length > 0 && args[0].Equals("golden", StringComparison.OrdinalIgnoreCa
 await AmazonTokenTests();
 MarketplaceTests();
 FeedTableTests();
+FieldMappingTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -126,6 +127,75 @@ void FeedTableTests()
     Check("after the rollback: no test table, no test customer, the view as before",
         Convert.ToInt32(Scalar(null, "SELECT (SELECT COUNT(*) FROM sys.tables WHERE name LIKE '%ZZTEST02%') + (SELECT COUNT(*) FROM Customers WHERE ERPCustomerID = 'ZZTEST02')")) == 0
         && Convert.ToInt32(Scalar(null, "SELECT COUNT(*) FROM sys.sql_expression_dependencies WHERE referencing_id = OBJECT_ID('dbo.VW_AllSCSInventoryFeedData')")) == l_TablesBefore);
+}
+
+// ── Task 00011 [P1-04]: order field mappings - own rows, otherwise the rows of the marketplace (dev database, rolled back) ──
+void FieldMappingTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P1-04] OrderFieldMappings: marketplace rows for a customer without own rows ==");
+
+    string l_ConnectionString;
+
+    try { l_ConnectionString = Golden.DevConnection(); }
+    catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
+
+    using System.Data.SqlClient.SqlConnection l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+
+    l_Connection.Open();
+
+    string Rows(System.Data.SqlClient.SqlTransaction? transaction, string? customer, bool withCustomer = false)
+    {
+        using System.Data.SqlClient.SqlCommand l_Command = new System.Data.SqlClient.SqlCommand("EXEC dbo.Sp_GetOrderFieldMappings @p_CustomerID = @c", l_Connection, transaction);
+
+        l_Command.Parameters.AddWithValue("@c", (object?)customer ?? DBNull.Value);
+
+        List<string> l_Lines = new List<string>();
+
+        using (System.Data.SqlClient.SqlDataReader l_Reader = l_Command.ExecuteReader())
+        {
+            while (l_Reader.Read())
+                l_Lines.Add((withCustomer ? l_Reader["CustomerID"] + "|" : "") + l_Reader["FieldName"] + "|" + l_Reader["ReadPath"] + "|" + l_Reader["WritePath"] + "|" + l_Reader["ValueType"] + "|" + l_Reader["Priority"]);
+        }
+
+        return string.Join("\n", l_Lines);
+    }
+
+    using (System.Data.SqlClient.SqlCommand l_Check = new System.Data.SqlClient.SqlCommand("SELECT OBJECT_ID('dbo.fn_OrderFieldMappingsFor')", l_Connection))
+    {
+        if (l_Check.ExecuteScalar() is DBNull)
+        {
+            Console.WriteLine("SKIP  OB_05_OrderFieldMappings.sql is not applied on this database");
+            return;
+        }
+    }
+
+    string l_Amazon = Rows(null, "AMA1005");
+
+    Check("AMA1005 (own rows) has its 3 fields", l_Amazon.Split('\n').Length == 3, l_Amazon.Replace("\n", " ; "));
+    Check("AMA1006 (no own rows) gets the same fields from the Amazon marketplace rows", Rows(null, "AMA1006") == l_Amazon);
+    Check("WAL4001MPCA (no own rows) gets the Walmart fields", Rows(null, "WAL4001MPCA") == Rows(null, "WAL4001MP") && Rows(null, "WAL4001MP").Split('\n').Length == 3);
+    Check("WKE1000: Shopify has no marketplace rows, so still nothing", Rows(null, "WKE1000") == "");
+    Check("unknown customer: nothing", Rows(null, "NO-SUCH-CUSTOMER") == "");
+    Check("all customers (no parameter): AMA1006 is included with its 3 rows", Rows(null, null, true).Split('\n').Count(l => l.StartsWith("AMA1006|")) == 3);
+
+    using (System.Data.SqlClient.SqlTransaction l_Transaction = l_Connection.BeginTransaction())
+    {
+        try
+        {
+            using (System.Data.SqlClient.SqlCommand l_Insert = new System.Data.SqlClient.SqlCommand("INSERT INTO dbo.OrderFieldMappings (CustomerID, FieldName, ReadPath, ValueType, Priority) VALUES ('AMA1006', 'ShipDate', '$.OwnPath', 'TEXT', 1)", l_Connection, l_Transaction))
+                l_Insert.ExecuteNonQuery();
+
+            Check("a customer row wins: AMA1006 with one own row gets only that row", Rows(l_Transaction, "AMA1006") == "ShipDate|$.OwnPath|$.OwnPath|TEXT|1", Rows(l_Transaction, "AMA1006").Replace("\n", " ; "));
+            Check("the own row of AMA1006 does not touch AMA1005", Rows(l_Transaction, "AMA1005") == l_Amazon);
+        }
+        finally
+        {
+            l_Transaction.Rollback();
+        }
+    }
+
+    Check("after the rollback AMA1006 gets the marketplace rows again", Rows(null, "AMA1006") == l_Amazon);
 }
 
 // ── Task 00011 [P2-03]: Amazon token per customer, marketplace / seller id from the connector ──────────────────

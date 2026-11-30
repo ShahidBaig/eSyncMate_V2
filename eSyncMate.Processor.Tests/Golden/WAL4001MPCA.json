@@ -385,7 +385,32 @@
         "ValueType",
         "Priority"
       ],
-      "rows": []
+      "rows": [
+        [
+          "WAL4001MPCA",
+          "ShipDate",
+          "$.shippingInfo.estimatedShipDate",
+          "$.shippingInfo.estimatedShipDate",
+          "EPOCH_MS_NUM",
+          "1"
+        ],
+        [
+          "WAL4001MPCA",
+          "ShippingAgentCode",
+          "$.orderLines.orderLine[0].orderLineStatuses.orderLineStatus[0].trackingInfo.methodCode",
+          "$.orderLines.orderLine[*].orderLineStatuses.orderLineStatus[*].trackingInfo.methodCode",
+          "TEXT",
+          "1"
+        ],
+        [
+          "WAL4001MPCA",
+          "ShippingCode",
+          "$.orderLines.orderLine[0].orderLineStatuses.orderLineStatus[0].trackingInfo.carrierName.carrier",
+          "$.orderLines.orderLine[*].orderLineStatuses.orderLineStatus[*].trackingInfo.carrierName.carrier",
+          "TEXT",
+          "1"
+        ]
+      ]
     }
   ]
 }

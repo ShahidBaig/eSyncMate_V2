@@ -319,8 +319,12 @@ namespace eSyncMate.DB.Entities
                     + "                 WHEN 'TARGET_SHIPNODE' THEN (SELECT TOP 1 T.WHSID FROM [TargetPlusShipNodes] T"
                     + "                      WHERE T.ShipNode = JSON_VALUE(PAY.Data, FM.ReadPath) AND T.CustomerID = P.ERPCustomerID)"
                     + "               END AS Val"
-                    + "             FROM [OrderFieldMappings] FM"
-                    + "             WHERE FM.IsActive = 1 AND FM.CustomerID = P.ERPCustomerID) V"
+                    // Task 00011 [P1-04]: the customer's own rows, or the rows of its marketplace when it has none
+                    // (dbo.fn_OrderFieldMappingsFor). Databases without that function keep the former customer-only rule.
+                    + (HasFieldMappingFunction()
+                        ? "             FROM dbo.fn_OrderFieldMappingsFor(P.ERPCustomerID) FM) V"
+                        : "             FROM [OrderFieldMappings] FM"
+                        + "             WHERE FM.IsActive = 1 AND FM.CustomerID = P.ERPCustomerID) V")
                     + "       WHERE V.Val IS NOT NULL) R"
                     + " WHERE R.Rn = 1) SHIPF";
 
@@ -853,6 +857,29 @@ namespace eSyncMate.DB.Entities
         /// Configured paths for one customer, straight from Sp_GetOrderFieldMappings.
         /// A customer with no rows has no editable shipping fields at all.
         /// </summary>
+        // Task 00011 [P1-04]: true once the function of OB_05_OrderFieldMappings.sql exists (then it is not asked again)
+        private static bool s_HasFieldMappingFunction;
+
+        private bool HasFieldMappingFunction()
+        {
+            if (s_HasFieldMappingFunction) return true;
+
+            try
+            {
+                DataTable l_Data = new DataTable();
+
+                this.Connection.GetData("SELECT CASE WHEN OBJECT_ID('dbo.fn_OrderFieldMappingsFor') IS NULL THEN 0 ELSE 1 END AS HasFunction", ref l_Data);
+
+                s_HasFieldMappingFunction = l_Data.Rows.Count > 0 && Convert.ToInt32(l_Data.Rows[0][0]) == 1;
+            }
+            catch (Exception)
+            {
+                // not readable: the former rule applies
+            }
+
+            return s_HasFieldMappingFunction;
+        }
+
         private DataTable GetFieldMappings(string p_CustomerID)
         {
             DataTable l_Data = new DataTable();

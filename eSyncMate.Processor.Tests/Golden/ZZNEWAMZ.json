@@ -469,7 +469,32 @@
         "ValueType",
         "Priority"
       ],
-      "rows": []
+      "rows": [
+        [
+          "ZZNEWAMZ",
+          "ShipDate",
+          "$.LatestShipDate",
+          "$.LatestShipDate",
+          "ISO_DATE",
+          "1"
+        ],
+        [
+          "ZZNEWAMZ",
+          "ShippingAgentCode",
+          "$.ShipmentServiceLevelCategory",
+          "$.ShipmentServiceLevelCategory",
+          "TEXT",
+          "1"
+        ],
+        [
+          "ZZNEWAMZ",
+          "WarehouseCode",
+          "$.DefaultShipFromLocationAddress.Name",
+          "$.DefaultShipFromLocationAddress.Name",
+          "FIRST_TOKEN",
+          "1"
+        ]
+      ]
     }
   ]
 }

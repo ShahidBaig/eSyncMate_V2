@@ -48,11 +48,11 @@ GO
 
 /* ---------------- Seed: the agreed mapping ---------------- */
 
-DELETE FROM dbo.OrderFieldMappings;
-GO
-
+-- Task 00011 [P1-04]: the seed no longer starts with DELETE FROM. A re-run used to wipe the rows of every customer
+-- added since (and now the marketplace rows of OB_05). It inserts the missing rows only and leaves existing ones alone.
 INSERT INTO dbo.OrderFieldMappings (CustomerID, FieldName, ReadPath, WritePath, ValueType, Priority)
-VALUES
+SELECT V.CustomerID, V.FieldName, V.ReadPath, V.WritePath, V.ValueType, V.Priority
+FROM (VALUES
 -- ============ Amazon (not covered by the client's list — current derivation) ============
 ('AMA1000', 'WarehouseCode',     '$.DefaultShipFromLocationAddress.Name', '$.DefaultShipFromLocationAddress.Name', 'FIRST_TOKEN', 1),
 ('AMA1000', 'ShippingAgentCode', '$.ShipmentServiceLevelCategory',        NULL,                                    'TEXT',        1),
@@ -97,7 +97,9 @@ VALUES
 ('WAL4001MP', 'ShipDate',          '$.shippingInfo.estimatedShipDate', NULL, 'EPOCH_MS_NUM', 1),
 
 -- ============ Michaels — service level only ============
-('MIC1300MP', 'ShippingAgentCode', '$.orderLines[0].serviceLevel', '$.orderLines[*].serviceLevel', 'TEXT', 1);
+('MIC1300MP', 'ShippingAgentCode', '$.orderLines[0].serviceLevel', '$.orderLines[*].serviceLevel', 'TEXT', 1)
+) V (CustomerID, FieldName, ReadPath, WritePath, ValueType, Priority)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.OrderFieldMappings F WHERE F.CustomerID = V.CustomerID AND F.FieldName = V.FieldName AND F.Priority = V.Priority);
 GO
 
 /* ---------------- Reader used by the application ---------------- */

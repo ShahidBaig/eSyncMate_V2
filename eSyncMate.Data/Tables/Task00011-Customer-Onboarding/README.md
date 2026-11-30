@@ -47,6 +47,7 @@ All SQL scripts of this task go in this folder.
 | `OB_02_CarrierCodeMappings.sql` (+ `_Verify`, `_Revert`) | P1-02 | Table `CarrierCodeMappings` (46 rows = today's CASE expressions per marketplace) and function `fn_ResolveCarrierCode`. Changes no behaviour on its own. The verify compares the table with the old CASE logic for 216 combinations. | Applied on dev 2026-11-30 (ALL EQUAL). Not at the client yet. |
 | `OB_03_SP_OrdersData_ByMarketplace.sql` (+ `_Verify`, `_Revert`) | P1-02 | `SP_OrdersData` ASN mode by marketplace. Keeps the former customer-id branches inside (setting `OrdersDataLegacyAsn` = 1 switches back). New optional parameter `@p_Legacy`. The verify calls old and new mode on the real data and compares. | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01 and OB_02 first. |
 | `OB_04_CustomerFeedTables.sql` (+ `_Verify`, `_Revert`) | P1-03 | `fn_CustomerFeedTables`, `Sp_RebuildAllFeedDataView`, `Sp_EnsureCustomerFeedTables`; both nightly cleanup procedures take their customer list from the function (same logic, same 7 days). The view never loses a table. Creates / empties no table. | Applied on dev 2026-11-30 (view rows 34342 before and after; cleanup run inside a rolled-back transaction). Not at the client yet. Independent of OB_01..03. |
+| `OB_05_OrderFieldMappings.sql` (+ `_Verify`, `_Revert`) | P1-04 | `OrderFieldMappings.MarketplaceCode`, `CustomerID` may be NULL (= marketplace row), 21 marketplace rows, `fn_OrderFieldMappingsFor`, `Sp_GetOrderFieldMappings` through it. Customers with own rows are unchanged. **Intended change: a customer without own rows gets its marketplace's rows** (at the client: AMA1006 and WAL4001MPCA; WKE1000 stays without, Shopify has no rows). | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01. The API works with and without it. |
 
 Naming (sub-task numbers are the lead's):
 
@@ -123,3 +124,18 @@ Notes:
   is one mechanism.
 - The repo file `eSyncMate.Data/Procedures/SP_OrdersData.sql` still holds the client's live (customer-id) definition; it
   is replaced by the marketplace version when OB_03 is deployed at the client.
+
+## P1-04 notes (2026-11-30)
+
+- Two readers of the mappings: `Sp_GetOrderFieldMappings` (saving the fields) and the order list query in
+  `eSyncMate.DB/Entities/Orders.cs` (showing them). Both use `fn_OrderFieldMappingsFor`. The C# query checks once whether the
+  function exists and keeps the former customer-only SQL when it does not, so the API can be deployed before or after OB_05.
+- Rule: a customer with at least one active own row gets ONLY its own rows; otherwise the active rows of its marketplace.
+  To keep a customer without any fields, give it no marketplace code or tell the developer (there is no opt-out row yet).
+- `eSyncMate.Data/Procedures/64_Create_OrderFieldMappings.sql`: the seed no longer starts with `DELETE FROM`; it inserts
+  missing rows only (a re-run on dev inserted 0 rows and removed none).
+- The revert has to drop and re-create the index `IX_OrderFieldMappings_Customer_Field` to make `CustomerID` NOT NULL again
+  (SQL Server refuses otherwise; found and fixed while testing the revert on dev).
+- Both golden baselines were captured again: the only change is `Sp_GetOrderFieldMappings` for AMA1006, WAL4001MPCA and the
+  mock customer ZZNEWAMZ (0 -> 3 rows). `Golden/legacy/` therefore no longer equals the client's original mappings for these
+  two customers; its `SP_OrdersData` outputs are unchanged.
