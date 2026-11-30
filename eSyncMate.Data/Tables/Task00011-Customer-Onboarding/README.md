@@ -253,3 +253,25 @@ Code in `eSyncMate.Processor/Provisioning/` (no screen, no database change; noth
   ConnectorTypes, maps in Maps, procedures of the connector commands exist.
 - Tests: 22 (116 in total, all PASS); golden compare unchanged.
 
+## Stage 4 - P3-02 template extractor (2026-11-30)
+
+`eSyncMate.Processor/Provisioning/TemplateExtractor.cs` drafts a template from an existing customer (routes by
+Routes.CustomerName, their connectors, flows, CustomerSettings, ship-node table of the marketplace). Run on the developer's
+machine against dev:
+
+    dotnet run -c Release --project eSyncMate.Processor.Tests -- extract <ERPCustomerID> <templateKey> [outFile]
+
+- Writes `drafts/<templateKey>.draft.json` in this folder (git-ignored), prints notes and the validator result.
+- Connector data is decrypted to read it; nothing secret is written: ConsumerKey / Secret, Token(s), Password, Realm,
+  ConnectionString and header values of 16+ characters become `secret` fields; Username, seller / shop / store / account / brand
+  parameters and CustomerSettings values become text fields without a default; BaseUrl becomes a `url` field with the value as
+  default. Same value = same field. Database connectors -> `copyFrom platform.db`, SPARS-side connectors -> `copyFrom platform.spars`
+  (their keys and URL removed). The customer id, name and route-name label become `{{erpCustomerId}}`, `{{customerName}}`,
+  `{{marketplaceLabel}}`.
+- Last check before returning: if any decrypted secret value is found in the JSON, the draft is refused and nothing is written.
+- A draft is input for P3-03..11, not a finished template (e.g. version 0.1.0, routes in no flow are reported).
+- Dev results: AMA1006 14 connectors / 8 routes / no flows on dev; WAL4001MPCA 14 / 8 / 3 flows (SCS cancel route in no flow);
+  WKE1000 19 / 11 / 4 flows. Dev only: WKE1000 connector 247 (route 143 Send Cancellation to Portal) points at the devshop-we test
+  shop while the other Shopify connectors point at esyncmate-dev-store.
+- Tests: 17 (133 in total, all PASS); golden compare unchanged.
+

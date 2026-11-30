@@ -330,6 +330,14 @@ public static class Golden
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────
+    /// <summary>The task folder (eSyncMate.Data/Tables/Task00011-Customer-Onboarding).</summary>
+    public static string TaskFolder()
+    {
+        string l_TestsDir = FindUp("eSyncMate.Processor.Tests.csproj");
+
+        return Path.Combine(Directory.GetParent(l_TestsDir)!.FullName, "eSyncMate.Data", "Tables", "Task00011-Customer-Onboarding");
+    }
+
     /// <summary>Connection string of the dev database from the Processor's appsettings.json; throws when it is not the dev database.</summary>
     public static string DevConnection()
     {

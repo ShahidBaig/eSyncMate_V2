@@ -268,5 +268,14 @@ Analyse the lead's two documents and produce one final development plan for revi
   template; unknown JSON properties are an error (a misspelt key would otherwise be silently lost).
 - **Result**: 116 checks PASS, golden compare unchanged. Nothing uses the templates yet (P3-02 extractor, P3-03..11 templates next).
 
+### Step 21: Stage 4 - P3-02 template extractor
+- **Files**: new `eSyncMate.Processor/Provisioning/TemplateExtractor.cs`; test runner command `extract` + 17 tests
+  (`Golden.TaskFolder()`); `.gitignore` (task folder `drafts/`).
+- **Safety**: secrets -> fields / platform copy; final leak check refuses the draft if any decrypted value is in it. Tests
+  compare every connector secret of AMA1006, WAL4001MPCA, WKE1000 against the draft (15 / 17 / 24 secrets, none found).
+- **Fixes during the step**: JContainer for DescendantsAndSelf (build error); map note no longer treats the marketplace label as
+  a customer name; the test ignores the description, which names the source customer on purpose.
+- **Result**: 133 checks PASS, golden unchanged; drafts written locally for amazon, walmart, shopify (not committed).
+
 ## Summary
 (fill at the end)

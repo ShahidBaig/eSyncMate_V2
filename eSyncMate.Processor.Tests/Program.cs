@@ -21,6 +21,24 @@ void Check(string name, bool ok, string detail = "")
         failures++;
 }
 
+// Task 00011 [P3-02]: "extract <ERPCustomerID> <templateKey> [outFile]" = draft a template from a customer on the dev database
+if (args.Length > 0 && args[0].Equals("extract", StringComparison.OrdinalIgnoreCase))
+{
+    if (args.Length < 3) { Console.WriteLine("usage: extract <ERPCustomerID> <templateKey> [outFile]"); return 2; }
+
+    var l_Draft = eSyncMate.Processor.Provisioning.TemplateExtractor.Extract(Golden.DevConnection(), CommonUtils.EncryptionKey, args[1], args[2]);
+    string l_Out = args.Length > 3 ? args[3] : Path.Combine(Golden.TaskFolder(), "drafts", args[2] + ".draft.json");
+
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(l_Out))!);
+    File.WriteAllText(l_Out, l_Draft.Json);
+
+    Console.WriteLine($"Draft written: {Path.GetFullPath(l_Out)}");
+    Console.WriteLine($"  {l_Draft.Template.Connectors.Count} connectors, {l_Draft.Template.Routes.Count} routes, {l_Draft.Template.Flows.Count} flows, {l_Draft.Template.Fields.Count} fields");
+    foreach (string l_Note in l_Draft.Notes) Console.WriteLine("  NOTE  " + l_Note);
+    foreach (string l_Problem in eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Draft.Template, Golden.DevConnection())) Console.WriteLine("  CHECK " + l_Problem);
+    return 0;
+}
+
 // Task 00011 [P0-04]: "golden capture" / "golden compare" = baseline of the procedures on the dev database (mock orders, rolled back)
 if (args.Length > 0 && args[0].Equals("golden", StringComparison.OrdinalIgnoreCase))
 {
@@ -39,6 +57,7 @@ RouteLookupTests();
 TestRunTests();
 SmallFixTests();
 TemplateTests();
+ExtractorTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -594,6 +613,63 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P3-02]: draft a template from an existing customer (dev database, read only, nothing written) ──
+void ExtractorTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P3-02] Template extractor ==");
+
+    string l_ConnectionString;
+    try { l_ConnectionString = Golden.DevConnection(); }
+    catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
+
+    foreach (string l_Customer in new[] { "AMA1006", "WAL4001MPCA", "WKE1000" })
+    {
+        eSyncMate.Processor.Provisioning.TemplateExtractor.Result l_Draft;
+
+        try { l_Draft = eSyncMate.Processor.Provisioning.TemplateExtractor.Extract(l_ConnectionString, CommonUtils.EncryptionKey, l_Customer, "test-" + l_Customer.ToLowerInvariant()); }
+        catch (Exception ex) { Check($"{l_Customer}: draft extracted", false, ex.Message); continue; }
+
+        var l_Template = l_Draft.Template;
+
+        // every decrypted secret of the customer's connectors must be absent from the draft
+        List<string> l_Secrets = new();
+        using (var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString))
+        using (var l_Command = new System.Data.SqlClient.SqlCommand(@"SELECT DISTINCT C.Data FROM Connectors C INNER JOIN Routes R ON C.Id IN (R.SourceConnectorId, R.DestinationConnectorId) WHERE R.CustomerName = @c", l_Connection))
+        {
+            l_Command.Parameters.AddWithValue("@c", l_Customer);
+            l_Connection.Open();
+            using var l_Reader = l_Command.ExecuteReader();
+            while (l_Reader.Read())
+            {
+                Newtonsoft.Json.Linq.JObject l_Data;
+                try { l_Data = Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Convert.ToString(l_Reader[0]) ?? "{}", CommonUtils.EncryptionKey) ?? "{}"); }
+                catch { continue; }
+                foreach (string l_Property in new[] { "ConsumerKey", "ConsumerSecret", "Token", "TokenSecret", "Password", "ConnectionString" })
+                    if ((string?)l_Data[l_Property] is string l_Value && l_Value.Length >= 6) l_Secrets.Add(l_Value);
+            }
+        }
+
+        Check($"{l_Customer}: draft extracted ({l_Template.Connectors.Count} connectors, {l_Template.Routes.Count} routes, {l_Template.Flows.Count} flows, {l_Template.Fields.Count} fields)", l_Template.Routes.Count > 0 && l_Template.Connectors.Count > 0);
+        Check($"{l_Customer}: none of its {l_Secrets.Count} connector secrets is in the draft", l_Secrets.Count > 0 && l_Secrets.All(s => !l_Draft.Json.Contains(s)));
+        Check($"{l_Customer}: the customer id is a placeholder everywhere", !System.Text.RegularExpressions.Regex.IsMatch(l_Draft.Json.Replace(l_Template.Description, ""), @"(?<![A-Za-z0-9])" + l_Customer + @"(?![A-Za-z0-9])"));   // the description names the source on purpose
+        Check($"{l_Customer}: SPARS and database connectors are copied from the platform", l_Template.Connectors.Where(c => c.Data.Value<string>("ConnectivityType") == "SqlServer").All(c => c.CopyFrom == "platform.db")
+            && l_Template.Routes.Where(r => r.Source.Party == "SPARS").All(r => l_Template.Connectors.Single(c => c.Id == r.Source.Connector).CopyFrom != null));
+
+        var l_Problems = eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Template, l_ConnectionString)
+            .Where(p => !p.Contains("is in no flow")).ToList();     // a reference customer without flows is reported as a note, not an error of the extractor
+        Check($"{l_Customer}: the draft passes the validator (file + database)", l_Problems.Count == 0, string.Join(" | ", l_Problems));
+    }
+
+    bool l_Refused = false;
+    try { eSyncMate.Processor.Provisioning.TemplateExtractor.Extract(l_ConnectionString, CommonUtils.EncryptionKey, "NO-SUCH-CUSTOMER", "x"); }
+    catch (InvalidOperationException) { l_Refused = true; }
+    Check("an unknown customer is refused", l_Refused);
+
+    Check("CamelCase makes valid ids", eSyncMate.Processor.Provisioning.TemplateExtractor.CamelCase("SCSFullInventoryFeed") == "scsFullInventoryFeed"
+        && eSyncMate.Processor.Provisioning.TemplateExtractor.CamelCase("Amazon - Get Token") == "amazonGetToken");
 }
 
 // ── Task 00011 [P3-01]: template format, loader and validator (files in a temp folder; database checks read only on dev) ──
