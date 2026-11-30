@@ -15,7 +15,8 @@ Analyse the lead's two documents and produce one final development plan for revi
 - [x] Stage 0: P2-03 Amazon token done; P0-00 needs no change (client already has the branches)
 - [x] Stage 1: P0-00..P0-04 done (decision sheet waits for the lead's sign-off)
 - [x] Stage 2 (P1-01..P1-05 database clean-up) done on dev; OB_01..OB_06 not at the client yet
-- [ ] Stage 3 (P2-01 Target credentials, P2-02 route lookup, P2-04 forced test run, P2-05 small fixes)
+- [x] Stage 3 (P2-01..P2-05 C# clean-up) done on dev
+- [ ] Stage 4 (P3 templates: schema, loader, validator, extractor, erp-common, 8 templates)
 
 ## Progress Log
 
@@ -247,6 +248,18 @@ Analyse the lead's two documents and produce one final development plan for revi
 - First test attempt had two wrong checks (the normal path logs a Hangfire "JobStorage not initialized" message from
   RemoveRouteJob inside the test program; a released lock stays as a row with IsActive = 0). Fixed in the test, not the code.
 - Browser: nothing to show yet (not on a screen until P4/P5). Proof is in the RouteLog rows of route 115.
+
+### Step 19: Stage 3 - P2-05 small fixes (Stage 3 complete)
+- **Files**: `KnotBulkItemPricesRoute.cs` (route type token), `eSyncMate.DB/Entities/SCSInventoryFeed.cs` (APIShipNode own rows only),
+  `OB_07_AmazonWarehouseMap_Default.sql` + `_Revert` (task folder).
+- **OB_07 test**: on dev the table does not exist, so the test created it inside a transaction (client DDL), applied (default
+  dropped, insert without customer refused), applied again (nothing to do), reverted (default back), rolled back (dev unchanged).
+- **Not fixed** (documented in the README): Walmart status route 76 reads a procedure branch that does not exist; bulk upload 75
+  records the wrong route type name. Both In-Active; fix with the 75/76 decision.
+- **Open check for the user at the client**: Amazon maps using TransAmazonWarehouseID (AmazonWarehouseMap has AMA1005 rows only).
+- **Tests**: 4 new (94 in total, all PASS); golden compare unchanged. First version of the Knot test used FillSchema, which
+  misreads the many-branch procedure; changed to the real result.
+- **Stage 3 (P2-01, P2-02, P2-03, P2-04, P2-05) complete on dev.**
 
 ## Summary
 (fill at the end)

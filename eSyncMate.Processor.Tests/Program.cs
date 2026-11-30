@@ -37,6 +37,7 @@ SettingsAndPriceRuleTests();
 await TargetSellerTests();
 RouteLookupTests();
 TestRunTests();
+SmallFixTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -592,6 +593,47 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P2-05]: Knot price branch, Walmart ship nodes per customer (dev database, read only) ──
+void SmallFixTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P2-05] Small fixes ==");
+
+    string l_ConnectionString;
+
+    try { l_ConnectionString = Golden.DevConnection(); }
+    catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
+
+    // the Knot price route now asks for the price branch; it returns every column the route reads
+    string[] l_KnotPriceColumns = { "CustomerId", "CustomerItemCode", "ItemID", "ItemId", "ListPrice", "Total_ATS", "id" };
+    System.Data.DataTable l_Knot = new System.Data.DataTable();
+
+    using (System.Data.SqlClient.SqlConnection l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString))
+    using (System.Data.SqlClient.SqlCommand l_Command = new System.Data.SqlClient.SqlCommand("EXEC dbo.Sp_SCS_GetProductCatalog @p_CustomerID = 'KNO8068', @p_RouteTypeID = @t, @p_UserNo = 1", l_Connection) { CommandTimeout = 300 })
+    {
+        l_Command.Parameters.AddWithValue("@t", RouteTypesEnum.KnotBulkItemPrices.ToString());
+        l_Connection.Open();
+        new System.Data.SqlClient.SqlDataAdapter(l_Command).Fill(l_Knot);   // the real result: FillSchema misreads this many-branch procedure
+    }
+
+    string[] l_Missing = l_KnotPriceColumns.Where(c => !l_Knot.Columns.Contains(c)).ToArray();
+
+    Check("Knot price branch (KnotBulkItemPrices) returns every column the Knot price route reads", l_Knot.Columns.Count > 0 && l_Missing.Length == 0, "missing: " + string.Join(", ", l_Missing));
+    Check("... and it is the price branch (has MapPrice / SyncStatus, the inventory branch has not)", l_Knot.Columns.Contains("MapPrice") && l_Knot.Columns.Contains("SyncStatus"));
+
+    // Walmart ship nodes: only the customer's own rows
+    eSyncMate.DB.Entities.SCSInventoryFeed l_Feed = new eSyncMate.DB.Entities.SCSInventoryFeed();
+    l_Feed.UseConnection(l_ConnectionString);
+
+    System.Data.DataTable l_Us = new System.Data.DataTable(), l_Ca = new System.Data.DataTable();
+
+    l_Feed.APIShipNode("WalmartAPI", "WAL4001MP", ref l_Us);
+    l_Feed.APIShipNode("WalmartAPI", "WAL4001MPCA", ref l_Ca);
+
+    Check("Walmart US gets only its own ship nodes", l_Us.Rows.Count > 0 && l_Us.Rows.Cast<System.Data.DataRow>().All(r => Convert.ToString(r["CustomerID"]) == "WAL4001MP"), $"{l_Us.Rows.Count} rows");
+    Check("Walmart Canada gets only its own ship nodes", l_Ca.Rows.Cast<System.Data.DataRow>().All(r => Convert.ToString(r["CustomerID"]) == "WAL4001MPCA"), $"{l_Ca.Rows.Count} rows");
 }
 
 // ── Task 00011 [P2-03]: Amazon token per customer, marketplace / seller id from the connector ──────────────────

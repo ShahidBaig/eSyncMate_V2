@@ -68,7 +68,8 @@ namespace eSyncMate.Processor.Managers
                     DBConnector connection = new DBConnector(l_SourceConnector.ConnectionString);
 
                     l_SourceConnector.Command = l_SourceConnector.Command.Replace("@CUSTOMERID@", l_SourceConnector.CustomerID);
-                    l_SourceConnector.Command = l_SourceConnector.Command.Replace("@ROUTETYPEID@", Convert.ToString(RouteTypesEnum.KnotInventoryUpload));
+                    // Task 00011 [P2-05]: the price branch of Sp_SCS_GetProductCatalog (before: the inventory branch, copy-paste)
+                    l_SourceConnector.Command = l_SourceConnector.Command.Replace("@ROUTETYPEID@", Convert.ToString(RouteTypesEnum.KnotBulkItemPrices));
                     l_SourceConnector.Command = l_SourceConnector.Command.Replace("@USERNO@", Convert.ToString(userNo));
 
                     if (l_SourceConnector.CommandType == "SP")

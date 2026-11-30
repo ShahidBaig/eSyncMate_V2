@@ -843,8 +843,9 @@ namespace eSyncMate.DB.Entities
         }
 
         // Per-customer Walmart ship nodes (Walmart US and Walmart Canada live in the same table).
-        // Rows with no CustomerID are legacy/unassigned and stay visible to every Walmart customer,
-        // and a server without the CustomerID column gets the old unfiltered result.
+        // Task 00011 [P2-05]: only the customer's own rows. Rows without a CustomerID used to be sent for EVERY Walmart
+        // customer; there are none at the client (export of 2026-11-30) and the Warehouse Mapping screen always sets it.
+        // A server without the CustomerID column still gets the old unfiltered result.
         public bool APIShipNode(string APIName, string CustomerID, ref DataTable p_dataTable)
         {
             string l_CustomerID = (CustomerID ?? string.Empty).Replace("'", "''");
@@ -853,7 +854,7 @@ namespace eSyncMate.DB.Entities
                                     SELECT * FROM WalmartShipNodes
                                 ELSE
                                     SELECT * FROM WalmartShipNodes
-                                     WHERE CustomerID = '{l_CustomerID}' OR ISNULL(CustomerID, '') = ''";
+                                     WHERE CustomerID = '{l_CustomerID}'";
 
             return this.Connection.GetData(l_Query, ref p_dataTable);
         }

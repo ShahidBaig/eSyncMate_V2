@@ -49,6 +49,7 @@ All SQL scripts of this task go in this folder.
 | `OB_04_CustomerFeedTables.sql` (+ `_Verify`, `_Revert`) | P1-03 | `fn_CustomerFeedTables`, `Sp_RebuildAllFeedDataView`, `Sp_EnsureCustomerFeedTables`; both nightly cleanup procedures take their customer list from the function (same logic, same 7 days). The view never loses a table. Creates / empties no table. | Applied on dev 2026-11-30 (view rows 34342 before and after; cleanup run inside a rolled-back transaction). Not at the client yet. Independent of OB_01..03. |
 | `OB_05_OrderFieldMappings.sql` (+ `_Verify`, `_Revert`) | P1-04 | `OrderFieldMappings.MarketplaceCode`, `CustomerID` may be NULL (= marketplace row), 21 marketplace rows, `fn_OrderFieldMappingsFor`, `Sp_GetOrderFieldMappings` through it. Customers with own rows are unchanged. **Intended change: a customer without own rows gets its marketplace's rows** (at the client: AMA1006 and WAL4001MPCA; WKE1000 stays without, Shopify has no rows). | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01. The API works with and without it. |
 | `OB_06_CustomerSettings_PriceRule.sql` (+ `_Verify`, `_Revert`) | P1-05 | Table `CustomerSettings` with the four Amazon seller ids (`amazon.sellerId`); `Sp_GetAmazonSellerId` reads it first (literals stay as fallback). `Sp_ProductPrices`: auto-approve by `Marketplaces.AutoApprovePrices` (MACYS, LOWES, MICHAELS, KNOT) in place of the list of four customer ids. Stops when a customer would change. | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01. |
+| `OB_07_AmazonWarehouseMap_Default.sql` (+ `_Revert`) | P2-05 | Drops the default `'AMA1005'` of `AmazonWarehouseMap.CustomerID` (a row must name its customer). No row changed. The dry run doubles as the check. | Tested on dev inside a rolled-back transaction (the table does not exist on dev). Not at the client yet. Independent. |
 
 Naming (sub-task numbers are the lead's):
 
@@ -213,3 +214,22 @@ Then the API of this branch. The API also runs when none of them is applied.
   The Flows "Test Run" button is unchanged.
 - Tested on dev with route 115 "System - Stale Lock Cleanup" (In-Active, works in the database only). Note: each test run
   of the test program cleans stale route locks (older than 60 minutes) on the dev database.
+
+## Stage 3 - P2-05 small fixes (2026-11-30)
+
+- `KnotBulkItemPricesRoute`: asked `Sp_SCS_GetProductCatalog` for the INVENTORY branch (copy-paste). Now the price branch
+  `KnotBulkItemPrices`, which returns every column the route reads (checked on dev). No live impact today: Knot has no route of
+  this type at the client.
+- `SCSInventoryFeed.APIShipNode`: Walmart ship nodes of the customer only. Rows without a customer were sent for every Walmart
+  customer; there are none at the client or on dev.
+- `OB_07_AmazonWarehouseMap_Default.sql`: see the script list.
+- **Not fixed - needs a decision**: `WalmartInventoryStatusRoute` (route type 76) asks `Sp_SCS_GetProductCatalog` for the branch
+  `WalmartBulkInventoryStatus`, which does not exist at the client. So the route can never find a feed. It is In-Active (only for
+  WAL4001MP). Also, the bulk upload (75) records its batches as `WalmartUploadInventory`, the name of the live per-item route 27.
+  Fix the two together when 75 / 76 are switched on (template decision, P0-03 sheet).
+- **To check at the client** (one query; the Amazon order maps there may differ from dev):
+  `SELECT Id, Name FROM Maps WHERE Map LIKE '%TransAmazonWarehouseID%'`
+  If the maps of AMA1000, AMA1006 or MOR4778 use it, their orders get an empty warehouse, because `AmazonWarehouseMap` has rows
+  for AMA1005 only.
+
+## Stage 3 (P2) is complete on dev
