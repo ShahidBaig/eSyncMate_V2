@@ -104,6 +104,23 @@ namespace eSyncMate.Processor.Provisioning
                     l_Result.CustomerSettings.TryAdd(l_Setting.Key, l_Setting.Value);
             }
 
+            foreach (string l_Excluded in template.ExcludeRoutes)
+            {
+                if (l_Result.Routes.RemoveAll(r => r.Id.Equals(l_Excluded, StringComparison.OrdinalIgnoreCase)) == 0)
+                    throw new InvalidDataException($"Template \"{template.Key}\": excludeRoutes names route \"{l_Excluded}\", which is not a route of the template or its blocks.");
+
+                if (template.RouteOverrides.Keys.Contains(l_Excluded, StringComparer.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Template \"{template.Key}\": route \"{l_Excluded}\" is both excluded and overridden.");
+            }
+
+            if (template.ExcludeRoutes.Count > 0)
+            {
+                // block connectors that no route uses any more go too (the template's own connectors are kept: the validator reports them)
+                HashSet<string> l_Used = new(l_Result.Routes.SelectMany(r => new[] { r.Source.Connector, r.Destination.Connector }).Concat(l_Result.Probes.Select(p => p.Connector)), StringComparer.OrdinalIgnoreCase);
+                HashSet<string> l_Own = new(template.Connectors.Select(c => c.Id), StringComparer.OrdinalIgnoreCase);
+                l_Result.Connectors.RemoveAll(c => !l_Used.Contains(c.Id) && !l_Own.Contains(c.Id));
+            }
+
             foreach (var l_Override in template.RouteOverrides)
             {
                 int l_Index = l_Result.Routes.FindIndex(r => r.Id.Equals(l_Override.Key, StringComparison.OrdinalIgnoreCase));

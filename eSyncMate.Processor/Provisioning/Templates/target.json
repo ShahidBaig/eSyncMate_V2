@@ -1,0 +1,1058 @@
+{
+  "key": "target",
+  "version": "1.0.0",
+  "marketplaceCode": "TARGETPLUS",
+  "displayName": "Target Plus",
+  "description": "Task 00011 [P3]: built from TAR6266P - routes, schedules, Active/In-Active and flows from the client export of 2026-11-30, connector structure from the dev draft; SPARS side from erp-common. In-Active routes at TAR6266P are optional.",
+  "include": [
+    "erp-common"
+  ],
+  "fields": [
+    {
+      "key": "headerXSellerId",
+      "label": "Header x-seller-id (Target)",
+      "type": "text",
+      "required": true,
+      "options": []
+    },
+    {
+      "key": "headerXApiKey",
+      "label": "Header x-api-key (Target)",
+      "type": "secret",
+      "required": true,
+      "options": []
+    },
+    {
+      "key": "headerXSellerToken",
+      "label": "Header x-seller-token (Target)",
+      "type": "secret",
+      "required": true,
+      "options": []
+    },
+    {
+      "key": "consumerKey",
+      "label": "Consumer Key (Target)",
+      "type": "secret",
+      "required": true,
+      "options": []
+    }
+  ],
+  "warehouses": {
+    "table": "TargetPlusShipNodes",
+    "targetLabel": "Ship node",
+    "min": 1
+  },
+  "customerSettings": {},
+  "connectors": [
+    {
+      "id": "targetPlusItemTypesReport",
+      "name": "TargetPlus Item Types Report",
+      "connectorType": "TargetPlus",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "",
+        "AuthType": "",
+        "Host": "",
+        "Url": "https://api.target.com/sellers/v1/sellers/{{headerXSellerId}}/report_requests",
+        "Method": "POST",
+        "Headers": [
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "Json",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "eSyncMateItemTypesReport",
+      "name": "eSyncMate Item Types Report",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC Sp_SaveItemsTypeReport @CUSTOMERID@,@STATUS@,@REPORTID@,@USERNO@",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "targetPlusGetItemTypes",
+      "name": "TargetPlus Get Item Types",
+      "connectorType": "TargetPlus",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "",
+        "AuthType": "",
+        "Host": "",
+        "Url": "https://api.target.com/sellers/v1/sellers/{{headerXSellerId}}/report_requests/",
+        "Method": "GET",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "Json",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "eSyncMateCreateItemTypes",
+      "name": "eSyncMate Create Item Types",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC Sp_SaveItemsType  @REPORTID@ , @USERNO@ , @CUSTOMERID@",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "targetPlusGetItemTypeAttributes",
+      "name": "TargetPlus Get Item Type Attributes",
+      "connectorType": "TargetPlus",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "",
+        "AuthType": "",
+        "Host": "",
+        "Url": "https://api.target.com/item_taxonomies/v2/assignments?",
+        "Method": "GET",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [
+          {
+            "name": "taxonomy_id",
+            "value": ""
+          },
+          {
+            "name": "target",
+            "value": "external"
+          },
+          {
+            "name": "attribute_group",
+            "value": "selling,core,tax,logistics"
+          },
+          {
+            "name": "per_page",
+            "value": "1000"
+          }
+        ],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "eSyncMateCreateItemTypeAttributes",
+      "name": "eSyncMate Create Item Type Attributes",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC Sp_SaveItemTypeAttributes @ITEMTYPEID@,@USERNO@,@CUSTOMERID@",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "getProductCatalogWithInventory",
+      "name": "Get Product Catalog (With Inventory)",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC Sp_SCS_GetProductCatalog @CUSTOMERID@,@ROUTETYPEID@,@USERNO@",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "targetPlusCreateProducts",
+      "name": "TargetPlus Create Products",
+      "connectorType": "TargetPlus",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "https://api.target.com/sellers/v1/sellers/{{headerXSellerId}}/",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "POST",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "Json",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "{{headerXSellerId}}",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "targetPlusCheckProductsStatus",
+      "name": "TargetPlus Check Products Status",
+      "connectorType": "TargetPlus",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "https://api.target.com/sellers/v1/sellers/{{headerXSellerId}}/products_catalog?",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "GET",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "Json",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "{{headerXSellerId}}",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "targetPlusUpdateItemPrices",
+      "name": "TargetPlus Update Item Prices",
+      "connectorType": "TargetPlus",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "https://api.target.com/sellers/v1/sellers/{{headerXSellerId}}/prices/",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "PUT",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "Json",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "targetPlusInventoryFeed",
+      "name": "TargetPlus Inventory Feed",
+      "connectorType": "TargetPlus",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "https://api.target.com/sellers/v1/sellers/{{headerXSellerId}}/products/",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "PUT",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "Json ",
+        "ConsumerKey": "{{consumerKey}}",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "mikpz1",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "targetPlusOrders",
+      "name": "TargetPlus Orders",
+      "connectorType": "Orders",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "https://api.target.com/seller_orders/v1/sellers/{{headerXSellerId}}/",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "GET",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "Json",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "eSyncMateDataConnection",
+      "name": "eSyncMate Data Connection",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "QUERY",
+        "Command": "",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "targetPlusCreateAsNs",
+      "name": "TargetPlus Create ASNs",
+      "connectorType": "ASNs",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "https://api.target.com/seller_orders/v1/sellers/{{headerXSellerId}}/orders/",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "POST",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "eSyncMateCancelLines",
+      "name": "eSyncMate Cancel Lines",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC SP_SyncCancelQty @CUSTOMERID@",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "plusCancelLines",
+      "name": "{{marketplaceLabel}} Plus Cancel Lines",
+      "connectorType": "TargetPlus",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "https://api.target.com/seller_orders/v1/sellers/{{headerXSellerId}}/orders/",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "PUT",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "deleteCustomerProducts",
+      "name": "Delete Customer Products",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "QUERY",
+        "Command": "",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "eSyncmateItemsData",
+      "name": "eSyncmate {{marketplaceLabel}} Items Data",
+      "connectorType": "TargetPlus",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "Query",
+        "Command": "",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "targetPlusDownloadItemsData",
+      "name": "TargetPlus Download Items Data",
+      "connectorType": "TargetPlus",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "https://api.target.com/sellers/v1/sellers/{{headerXSellerId}}/products_catalog?",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "GET",
+        "Headers": [
+          {
+            "name": "x-api-key",
+            "value": "{{headerXApiKey}}"
+          },
+          {
+            "name": "x-seller-id",
+            "value": "{{headerXSellerId}}"
+          },
+          {
+            "name": "x-seller-token",
+            "value": "{{headerXSellerToken}}"
+          }
+        ],
+        "Parmeters": [
+          {
+            "name": "per_page",
+            "value": "1000"
+          },
+          {
+            "name": "expand",
+            "value": "fields"
+          }
+        ],
+        "BodyFormat": "Json",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "{{headerXSellerId}}",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "id": "itemTypesReportRequest",
+      "name": "{{marketplaceLabel}} - Request Item Types Report",
+      "routeType": "ItemTypesReportRequest",
+      "source": {
+        "party": "SPARS",
+        "connector": "targetPlusItemTypesReport"
+      },
+      "destination": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateItemTypesReport"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Product Catalog",
+      "schedule": {
+        "frequency": "Daily",
+        "repeat": 1,
+        "executionTime": "04:00",
+        "weekDays": "Sunday"
+      },
+      "module": "products",
+      "optional": false
+    },
+    {
+      "id": "itemTypesProcessing",
+      "name": "{{marketplaceLabel}} - Download Item Types",
+      "routeType": "ItemTypesProcessing",
+      "source": {
+        "party": "customer",
+        "connector": "targetPlusGetItemTypes"
+      },
+      "destination": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateCreateItemTypes"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Product Catalog",
+      "schedule": {
+        "frequency": "Hourly",
+        "repeat": 1,
+        "executionTime": "12:27",
+        "weekDays": "Sunday",
+        "onDay": "18"
+      },
+      "module": "products",
+      "optional": false
+    },
+    {
+      "id": "productTypeAttributes",
+      "name": "{{marketplaceLabel}} - Get Item Type Attributes",
+      "routeType": "ProductTypeAttributes",
+      "source": {
+        "party": "customer",
+        "connector": "targetPlusGetItemTypeAttributes"
+      },
+      "destination": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateCreateItemTypeAttributes"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Product Catalog",
+      "schedule": {
+        "frequency": "Daily",
+        "repeat": 1,
+        "executionTime": "02:00",
+        "weekDays": "Monday,Tuesday"
+      },
+      "module": "products",
+      "optional": false
+    },
+    {
+      "id": "productCatalog",
+      "name": "{{marketplaceLabel}} - Create Products in Portal",
+      "routeType": "ProductCatalog",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "getProductCatalogWithInventory"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusCreateProducts"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Product Catalog",
+      "schedule": {
+        "frequency": "Hourly",
+        "repeat": 4,
+        "onDay": "6"
+      },
+      "module": "products",
+      "optional": false
+    },
+    {
+      "id": "productCatalogStatus",
+      "name": "{{marketplaceLabel}} - Check Product Approval Status",
+      "routeType": "ProductCatalogStatus",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "getProductCatalogWithInventory"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusCheckProductsStatus"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Product Catalog",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 15,
+        "onDay": "6"
+      },
+      "module": "products",
+      "optional": false
+    },
+    {
+      "id": "scsItemPrices",
+      "name": "{{marketplaceLabel}} - Update Item Prices",
+      "routeType": "SCSItemPrices",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "getProductCatalogWithInventory"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusUpdateItemPrices"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Item Prices",
+      "schedule": {
+        "frequency": "Hourly",
+        "repeat": 3,
+        "executionTime": "09:00",
+        "onDay": "6"
+      },
+      "module": "prices",
+      "optional": false
+    },
+    {
+      "id": "scsGetOrders",
+      "name": "{{marketplaceLabel}} - Get Orders",
+      "routeType": "SCSGetOrders",
+      "source": {
+        "party": "customer",
+        "connector": "targetPlusOrders"
+      },
+      "destination": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateDataConnection"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Orders",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 5,
+        "onDay": "6"
+      },
+      "module": "orders",
+      "optional": false
+    },
+    {
+      "id": "bulkUploadPrices",
+      "name": "{{marketplaceLabel}} - Upload Promo Prices",
+      "routeType": "BulkUploadPrices",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateDataConnection"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusUpdateItemPrices"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Bulk Prices",
+      "schedule": {
+        "frequency": "Hourly",
+        "repeat": 1,
+        "executionTime": "04:20"
+      },
+      "module": "prices",
+      "optional": false
+    },
+    {
+      "id": "bulkUploadOldPrices",
+      "name": "{{marketplaceLabel}} - Revert Promo Prices",
+      "routeType": "BulkUploadOldPrices",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateDataConnection"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusUpdateItemPrices"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Bulk Prices",
+      "schedule": {
+        "frequency": "Hourly",
+        "repeat": 1
+      },
+      "module": "prices",
+      "optional": false
+    },
+    {
+      "id": "asnShipmentNotification",
+      "name": "{{marketplaceLabel}} - Send ASN Shipment Notification",
+      "routeType": "ASNShipmentNotification",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "dbGetOrders"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusCreateAsNs"
+      },
+      "partnerGroup": "customer-SPARS",
+      "map": {
+        "mode": "reuse",
+        "name": "Shipment Transformation",
+        "allowCustomerOverride": false
+      },
+      "group": "ASNs",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 25,
+        "executionTime": "09:15,12:15,15:15,18:15,21:15,00:15,03:15,06:15"
+      },
+      "module": "asn",
+      "optional": false
+    },
+    {
+      "id": "cancellationLines",
+      "name": "{{marketplaceLabel}} - Send Cancellation to Portal",
+      "routeType": "CancellationLines",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateCancelLines"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "plusCancelLines"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Orders",
+      "schedule": {
+        "frequency": "Hourly",
+        "repeat": 1
+      },
+      "module": "cancellations",
+      "optional": false
+    },
+    {
+      "id": "deleteCustomerProductCatalog",
+      "name": "{{marketplaceLabel}} - Delete Product Catalog",
+      "routeType": "DeleteCustomerProductCatalog",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "deleteCustomerProducts"
+      },
+      "destination": {
+        "party": "eSyncMate",
+        "connector": "deleteCustomerProducts"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Products",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 30
+      },
+      "module": "products",
+      "optional": true
+    },
+    {
+      "id": "downloadItemsData",
+      "name": "{{marketplaceLabel}} - Download Items Data",
+      "routeType": "DownloadItemsData",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "eSyncmateItemsData"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusDownloadItemsData"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Items",
+      "schedule": {
+        "frequency": "Daily",
+        "repeat": 6,
+        "executionTime": "04:00"
+      },
+      "module": "items",
+      "optional": false
+    },
+    {
+      "id": "scsBulkItemPrices",
+      "name": "{{marketplaceLabel}} - Upload Bulk Item Prices",
+      "routeType": "SCSBulkItemPrices",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "getProductCatalogWithInventory"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusUpdateItemPrices"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Item Prices",
+      "schedule": {
+        "frequency": "Hourly",
+        "repeat": 3
+      },
+      "module": "prices",
+      "optional": false
+    },
+    {
+      "id": "targetPlusInventoryFeedWhsWise",
+      "name": "{{marketplaceLabel}} - Upload Warehouse-Wise Inventory",
+      "routeType": "TargetPlusInventoryFeedWHSWise",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "getProductCatalogWithInventory"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusInventoryFeed"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Inventory Feed",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 20
+      },
+      "module": "inventory",
+      "optional": false
+    },
+    {
+      "id": "targetProductSync",
+      "name": "{{marketplaceLabel}} - Sync Products To Catalog Prices",
+      "routeType": "TargetProductSync",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "eSyncmateItemsData"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "targetPlusDownloadItemsData"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Items",
+      "schedule": {
+        "frequency": "Daily",
+        "repeat": 6,
+        "executionTime": "04:00"
+      },
+      "module": "products",
+      "optional": false
+    }
+  ],
+  "flows": [
+    {
+      "id": "productsDownload",
+      "title": "{{marketplaceLabel}} - Products Download",
+      "description": "",
+      "routes": [
+        "itemTypesReportRequest",
+        "itemTypesProcessing",
+        "productTypeAttributes",
+        "downloadItemsData"
+      ]
+    },
+    {
+      "id": "productsCreation",
+      "title": "{{marketplaceLabel}} - Products Creation",
+      "description": "",
+      "routes": [
+        "productCatalog",
+        "productCatalogStatus",
+        "scsItemPrices",
+        "deleteCustomerProductCatalog",
+        "targetProductSync"
+      ]
+    },
+    {
+      "id": "orderProcessing",
+      "title": "{{marketplaceLabel}} - Order Processing",
+      "description": "",
+      "routes": [
+        "placeOrder",
+        "scsGetOrders"
+      ]
+    },
+    {
+      "id": "cancellationProcessing",
+      "title": "{{marketplaceLabel}} - Cancellation Processing",
+      "description": "",
+      "routes": [
+        "fetchCancellations",
+        "cancellationLines"
+      ]
+    },
+    {
+      "id": "bulkItemPricing",
+      "title": "{{marketplaceLabel}} - Bulk Item Pricing",
+      "description": "",
+      "routes": [
+        "scsBulkItemPrices"
+      ]
+    },
+    {
+      "id": "promoPricing",
+      "title": "{{marketplaceLabel}} - Promo Pricing",
+      "description": "",
+      "routes": [
+        "bulkUploadPrices",
+        "bulkUploadOldPrices"
+      ]
+    },
+    {
+      "id": "shipmentAsn",
+      "title": "{{marketplaceLabel}} - Shipment & ASN",
+      "description": "",
+      "routes": [
+        "fetchAsn",
+        "asnShipmentNotification"
+      ]
+    },
+    {
+      "id": "inventorySync",
+      "title": "{{marketplaceLabel}} - Inventory Sync",
+      "description": "",
+      "routes": [
+        "fullInventory",
+        "differentialInventory",
+        "targetPlusInventoryFeedWhsWise"
+      ]
+    }
+  ],
+  "routeOverrides": {
+    "differentialInventory": {
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 15,
+        "executionTime": "00:15"
+      }
+    },
+    "placeOrder": {
+      "map": {
+        "mode": "reuse",
+        "name": "Order Transformation"
+      },
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 5,
+        "executionTime": "00:05"
+      }
+    },
+    "fetchAsn": {
+      "schedule": {
+        "frequency": "Hourly",
+        "repeat": 3
+      }
+    },
+    "fetchCancellations": {
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 30,
+        "executionTime": "00:05"
+      },
+      "optional": false
+    }
+  },
+  "excludeRoutes": [],
+  "probes": [
+    {
+      "connector": "targetPlusOrders",
+      "kind": "targetSeller"
+    }
+  ]
+}

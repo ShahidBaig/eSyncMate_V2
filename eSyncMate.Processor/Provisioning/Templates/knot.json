@@ -1,0 +1,328 @@
+{
+  "key": "knot",
+  "version": "1.0.0",
+  "marketplaceCode": "KNOT",
+  "displayName": "The Knot (Mirakl)",
+  "description": "Task 00011 [P3]: built from KNO8068 - routes, schedules, Active/In-Active and flows from the client export of 2026-11-30, connector structure from the dev draft; SPARS side from erp-common. In-Active routes at KNO8068 are optional.",
+  "include": [
+    "erp-common"
+  ],
+  "fields": [
+    {
+      "key": "headerAuthorization",
+      "label": "Header Authorization (Knot)",
+      "type": "secret",
+      "required": true,
+      "options": []
+    },
+    {
+      "key": "baseUrl",
+      "label": "Base URL (Knot)",
+      "type": "url",
+      "required": true,
+      "default": "https://knot-prod.mirakl.net",
+      "options": []
+    }
+  ],
+  "warehouses": {
+    "table": "TargetPlusShipNodes",
+    "targetLabel": "Ship node",
+    "min": 1
+  },
+  "customerSettings": {},
+  "connectors": [
+    {
+      "id": "eSyncMateDataConnection",
+      "name": "{{marketplaceLabel}} - eSyncMate Data Connection",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "QUERY",
+        "Command": "",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "getOrder",
+      "name": "{{marketplaceLabel}} - Get Order",
+      "connectorType": "LOWES",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "{{baseUrl}}",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "GET",
+        "Headers": [
+          {
+            "name": "Authorization",
+            "value": "{{headerAuthorization}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "createAsn",
+      "name": "{{marketplaceLabel}} - Create ASN",
+      "connectorType": "ASNs",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "{{baseUrl}}",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "POST",
+        "Headers": [
+          {
+            "name": "Authorization",
+            "value": "{{headerAuthorization}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "knotWhswInventoryGetData",
+      "name": "KNOT WHSW Inventory Get Data",
+      "connectorType": "LOWES",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC Sp_SCS_GetProductCatalog @CUSTOMERID@,@ROUTETYPEID@,@USERNO@",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "whswInventoryUpload",
+      "name": "{{marketplaceLabel}} WHSW Inventory Upload",
+      "connectorType": "LOWES",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "{{baseUrl}}",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "POST",
+        "Headers": [
+          {
+            "name": "Authorization",
+            "value": "{{headerAuthorization}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "knotWhswGetStatusData",
+      "name": "KNOT WHSW Get Status Data",
+      "connectorType": "LOWES",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC Sp_SCS_GetProductCatalog @CUSTOMERID@,@ROUTETYPEID@,@USERNO@",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "whswGetReport",
+      "name": "{{marketplaceLabel}} WHSW Get Report",
+      "connectorType": "LOWES",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "{{baseUrl}}",
+        "AuthType": "",
+        "Host": "",
+        "Url": "",
+        "Method": "GET",
+        "Headers": [
+          {
+            "name": "Authorization",
+            "value": "{{headerAuthorization}}"
+          }
+        ],
+        "Parmeters": [],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "",
+        "ConsumerSecret": "",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "id": "knotGetOrders",
+      "name": "{{marketplaceLabel}} - Get Orders",
+      "routeType": "KnotGetOrders",
+      "source": {
+        "party": "customer",
+        "connector": "getOrder"
+      },
+      "destination": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateDataConnection"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Orders",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 10
+      },
+      "module": "orders",
+      "optional": false
+    },
+    {
+      "id": "knotAsnShipmentNotification",
+      "name": "{{marketplaceLabel}} - Send ASN Shipment Notification",
+      "routeType": "KnotASNShipmentNotification",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "dbGetOrders"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "createAsn"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "ASN's",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 25
+      },
+      "module": "asn",
+      "optional": false
+    },
+    {
+      "id": "knotWhswInventoryUpload",
+      "name": "{{marketplaceLabel}} - Upload Warehouse-Wise Inventory",
+      "routeType": "KnotWHSWInventoryUpload",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "knotWhswInventoryGetData"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "whswInventoryUpload"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Inventory",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 20
+      },
+      "module": "inventory",
+      "optional": false
+    },
+    {
+      "id": "knotWhswInventoryStatus",
+      "name": "{{marketplaceLabel}} - Check Inventory Feed Status",
+      "routeType": "KnotWHSWInventoryStatus",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "knotWhswGetStatusData"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "whswGetReport"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Inventory",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 20
+      },
+      "module": "inventory",
+      "optional": false
+    }
+  ],
+  "flows": [
+    {
+      "id": "shipmentAsn",
+      "title": "{{marketplaceLabel}} - Shipment & ASN",
+      "description": "",
+      "routes": [
+        "fetchAsn",
+        "knotAsnShipmentNotification"
+      ]
+    },
+    {
+      "id": "orderProcessing",
+      "title": "{{marketplaceLabel}} - Order Processing",
+      "description": "",
+      "routes": [
+        "knotGetOrders",
+        "placeOrder"
+      ]
+    },
+    {
+      "id": "inventorySync",
+      "title": "{{marketplaceLabel}} - Inventory Sync",
+      "description": "",
+      "routes": [
+        "fullInventory",
+        "differentialInventory",
+        "knotWhswInventoryUpload",
+        "knotWhswInventoryStatus"
+      ]
+    }
+  ],
+  "routeOverrides": {
+    "placeOrder": {
+      "map": {
+        "mode": "reuse",
+        "name": "Knot Order Transformation"
+      }
+    },
+    "fetchAsn": {
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 25
+      }
+    }
+  },
+  "excludeRoutes": [
+    "fetchCancellations"
+  ],
+  "probes": [
+    {
+      "connector": "getOrder",
+      "kind": "miraklAccount"
+    }
+  ]
+}

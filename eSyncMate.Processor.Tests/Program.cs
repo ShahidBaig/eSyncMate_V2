@@ -59,6 +59,7 @@ SmallFixTests();
 TemplateTests();
 ExtractorTests();
 ErpCommonTests();
+MarketplaceTemplateTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -614,6 +615,41 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P3-04..11]: the eight marketplace templates (shipped files; database checks read only on dev) ──
+void MarketplaceTemplateTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P3-04..11] Marketplace templates ==");
+
+    eSyncMate.Processor.Provisioning.TemplateLoader.Reload();
+    var l_Templates = eSyncMate.Processor.Provisioning.TemplateLoader.Marketplaces().ToList();
+    string[] l_Expected = { "amazon", "knot", "lowes", "macys", "michaels", "shopify", "target", "walmart" };
+
+    Check("the eight marketplace templates are shipped", l_Templates.Select(t => t.Key).OrderBy(k => k).SequenceEqual(l_Expected), string.Join(", ", l_Templates.Select(t => t.Key)));
+
+    string l_ConnectionString = Golden.DevConnection();
+    HashSet<string> l_Codes = new(StringComparer.OrdinalIgnoreCase);
+    using (var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString))
+    using (var l_Command = new System.Data.SqlClient.SqlCommand("SELECT Code FROM dbo.Marketplaces", l_Connection))
+    {
+        l_Connection.Open();
+        using var l_Reader = l_Command.ExecuteReader();
+        while (l_Reader.Read()) l_Codes.Add(l_Reader.GetString(0));
+    }
+
+    foreach (var l_Template in l_Templates.OrderBy(t => t.Key))
+    {
+        var l_Problems = eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Template, l_ConnectionString);
+        Check($"{l_Template.Key}: passes the validator against dev ({l_Template.Connectors.Count} connectors, {l_Template.Routes.Count} routes, {l_Template.Flows.Count} flows, {l_Template.Fields.Count} fields)",
+            l_Problems.Count == 0, string.Join(" | ", l_Problems));
+        Check($"{l_Template.Key}: marketplace code {l_Template.MarketplaceCode} is in the Marketplaces table", l_Codes.Contains(l_Template.MarketplaceCode));
+        Check($"{l_Template.Key}: includes erp-common and has a Place Orders route with an order map", l_Template.Include.Contains("erp-common")
+            && !string.IsNullOrWhiteSpace(l_Template.Routes.SingleOrDefault(r => r.Id == "placeOrder")?.Map?.Name));
+        Check($"{l_Template.Key}: has a connection probe and every secret is a field", l_Template.Probes.Count > 0
+            && l_Template.Fields.Where(f => f.Type == "secret").All(f => string.IsNullOrEmpty(f.Default)));
+    }
 }
 
 // ── Task 00011 [P3-03]: the erp-common block (shipped file; database checks read only on dev) ──

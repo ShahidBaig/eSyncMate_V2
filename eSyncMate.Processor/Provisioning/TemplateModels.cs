@@ -46,6 +46,12 @@ namespace eSyncMate.Processor.Provisioning
         /// </summary>
         [JsonProperty("routeOverrides")] public Dictionary<string, JObject> RouteOverrides { get; set; } = new();
 
+        /// <summary>
+        /// Task 00011 [P3-04]: routes of an included block this marketplace does not use (e.g. fetchCancellations for a
+        /// marketplace that cancels another way). Removed after the merge, with the block connectors no other route uses.
+        /// </summary>
+        [JsonProperty("excludeRoutes")] public List<string> ExcludeRoutes { get; set; } = new();
+
         [JsonProperty("options")] public JObject Options { get; set; } = new();
 
         /// <summary>File the template was read from (not part of the JSON).</summary>

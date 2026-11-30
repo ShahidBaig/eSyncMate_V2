@@ -1,0 +1,484 @@
+{
+  "key": "shopify",
+  "version": "1.0.0",
+  "marketplaceCode": "SHOPIFY",
+  "displayName": "Shopify",
+  "description": "Task 00011 [P3]: built from WKE1000 - routes, schedules, Active/In-Active and flows from the client export of 2026-11-30, connector structure from the dev draft; SPARS side from erp-common. In-Active routes at WKE1000 are optional.",
+  "include": [
+    "erp-common"
+  ],
+  "fields": [
+    {
+      "key": "consumerKey",
+      "label": "Consumer Key (Shopify)",
+      "type": "secret",
+      "required": true,
+      "options": []
+    },
+    {
+      "key": "consumerSecret",
+      "label": "Consumer Secret (Shopify)",
+      "type": "secret",
+      "required": true,
+      "options": []
+    },
+    {
+      "key": "baseUrl",
+      "label": "Base URL (Shopify)",
+      "type": "url",
+      "required": true,
+      "default": "https://esyncmate-dev-store.myshopify.com/admin/api/2026-10/",
+      "options": []
+    },
+    {
+      "key": "baseUrl2",
+      "label": "Base URL (Shopify)",
+      "type": "url",
+      "required": true,
+      "default": "https://devshop-we.myshopify.com/admin/api/2026-10/",
+      "options": []
+    }
+  ],
+  "warehouses": {
+    "table": "TargetPlusShipNodes",
+    "targetLabel": "Ship node",
+    "min": 1
+  },
+  "customerSettings": {},
+  "connectors": [
+    {
+      "id": "whswInventoryGetData",
+      "name": "{{marketplaceLabel}} - WHSW Inventory Get Data",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC Sp_SCS_GetProductCatalog @p_CustomerID = '@CUSTOMERID@', @p_RouteTypeID = '@ROUTETYPEID@', @p_UserNo = @USERNO@",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "whswInventoryUpload",
+      "name": "{{marketplaceLabel}} - WHSW Inventory Upload",
+      "connectorType": "Shopify",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "{{baseUrl}}",
+        "AuthType": "SHOPIFYGetToken",
+        "Host": "",
+        "Url": "graphql.json",
+        "Method": "POST",
+        "Headers": [],
+        "Parmeters": [],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "{{consumerKey}}",
+        "ConsumerSecret": "{{consumerSecret}}",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "getOrders",
+      "name": "{{marketplaceLabel}} - Get Orders",
+      "connectorType": "Shopify",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "{{baseUrl}}",
+        "AuthType": "SHOPIFYGetToken",
+        "Host": "",
+        "Url": "graphql.json",
+        "Method": "POST",
+        "Headers": [],
+        "Parmeters": [
+          {
+            "Name": "query",
+            "Value": "(financial_status:paid OR financial_status:pending) fulfillment_status:unfulfilled status:open"
+          },
+          {
+            "Name": "days",
+            "Value": "10"
+          }
+        ],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "{{consumerKey}}",
+        "ConsumerSecret": "{{consumerSecret}}",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "eSyncMateDataConnection",
+      "name": "{{marketplaceLabel}} - eSyncMate Data Connection",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "",
+        "Command": "",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "createFulfillment",
+      "name": "{{marketplaceLabel}} - Create Fulfillment",
+      "connectorType": "Shopify",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "{{baseUrl}}",
+        "AuthType": "SHOPIFYGetToken",
+        "Host": "",
+        "Url": "graphql.json",
+        "Method": "POST",
+        "Headers": [],
+        "Parmeters": [
+          {
+            "Name": "notifyCustomer",
+            "Value": "false"
+          }
+        ],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "{{consumerKey}}",
+        "ConsumerSecret": "{{consumerSecret}}",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "eSyncMateCancelLines",
+      "name": "{{marketplaceLabel}} - eSyncMate Cancel Lines",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC SP_SyncCancelQty @p_CustomerID = '@CUSTOMERID@'",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "cancelOrder",
+      "name": "{{marketplaceLabel}} - Cancel Order",
+      "connectorType": "Shopify",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "{{baseUrl2}}",
+        "AuthType": "SHOPIFYGetToken",
+        "Host": "",
+        "Url": "graphql.json",
+        "Method": "POST",
+        "Headers": [],
+        "Parmeters": [
+          {
+            "name": "notifyCustomer",
+            "value": "false"
+          },
+          {
+            "name": "restock",
+            "value": "true"
+          },
+          {
+            "name": "refund",
+            "value": "false"
+          },
+          {
+            "name": "reason",
+            "value": "OTHER"
+          }
+        ],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "{{consumerKey}}",
+        "ConsumerSecret": "{{consumerSecret}}",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "getCancelledOrders",
+      "name": "{{marketplaceLabel}} - Get Cancelled Orders",
+      "connectorType": "Shopify",
+      "data": {
+        "ConnectivityType": "Rest",
+        "BaseUrl": "{{baseUrl}}",
+        "AuthType": "SHOPIFYGetToken",
+        "Host": "",
+        "Url": "graphql.json",
+        "Method": "POST",
+        "Headers": [],
+        "Parmeters": [
+          {
+            "Name": "days",
+            "Value": "3"
+          }
+        ],
+        "BodyFormat": "JSON",
+        "ConsumerKey": "{{consumerKey}}",
+        "ConsumerSecret": "{{consumerSecret}}",
+        "Token": "",
+        "TokenSecret": "",
+        "Realm": "",
+        "CustomerID": "{{erpCustomerId}}"
+      }
+    },
+    {
+      "id": "eSyncMateOrdersToCancelInErp",
+      "name": "{{marketplaceLabel}} - eSyncMate Orders To Cancel In ERP",
+      "connectorType": "eSyncMate",
+      "copyFrom": "platform.db",
+      "data": {
+        "ConnectivityType": "SqlServer",
+        "CommandType": "SP",
+        "Command": "EXEC Sp_GetWalmartOrdersToCancelInERP '@CUSTOMERID@'",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "CustomerID": "{{erpCustomerId}}",
+        "JsonDataCollectionName": ""
+      }
+    },
+    {
+      "id": "sparsCancelOrder",
+      "name": "{{marketplaceLabel}} - SPARS Cancel Order",
+      "connectorType": "SPARS",
+      "copyFrom": "platform.spars",
+      "data": {
+        "ConnectivityType": "Rest",
+        "Url": "Cancel_Order",
+        "Method": "POST",
+        "BodyFormat": "Json",
+        "CustomerID": "{{erpCustomerId}}",
+        "KeyFieldName": "",
+        "DataFieldName": "",
+        "JsonDataCollectionName": ""
+      }
+    }
+  ],
+  "routes": [
+    {
+      "id": "shopifyInventoryUpload",
+      "name": "{{marketplaceLabel}} - Upload Warehouse-Wise Inventory",
+      "routeType": "ShopifyInventoryUpload",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "whswInventoryGetData"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "whswInventoryUpload"
+      },
+      "partnerGroup": "customer-eSyncMate",
+      "group": "Inventory",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 20
+      },
+      "module": "inventory",
+      "optional": false
+    },
+    {
+      "id": "shopifyGetOrders",
+      "name": "{{marketplaceLabel}} - Get Orders",
+      "routeType": "ShopifyGetOrders",
+      "source": {
+        "party": "customer",
+        "connector": "getOrders"
+      },
+      "destination": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateDataConnection"
+      },
+      "partnerGroup": "customer-eSyncMate",
+      "group": "Orders",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 5
+      },
+      "module": "orders",
+      "optional": false
+    },
+    {
+      "id": "shopifyAsnShipmentNotification",
+      "name": "{{marketplaceLabel}} - Send ASN Shipment Notification",
+      "routeType": "ShopifyASNShipmentNotification",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "dbGetOrders"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "createFulfillment"
+      },
+      "partnerGroup": "customer-eSyncMate",
+      "group": "ASN's",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 25
+      },
+      "module": "asn",
+      "optional": false
+    },
+    {
+      "id": "shopifyCancellationLines",
+      "name": "{{marketplaceLabel}} - Send Cancellation to Portal",
+      "routeType": "ShopifyCancellationLines",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateCancelLines"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "cancelOrder"
+      },
+      "partnerGroup": "customer-eSyncMate",
+      "group": "Orders",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 15
+      },
+      "module": "cancellations",
+      "optional": true
+    },
+    {
+      "id": "shopifyGetCancelledOrders",
+      "name": "{{marketplaceLabel}} - Get Cancelled Orders",
+      "routeType": "ShopifyGetCancelledOrders",
+      "source": {
+        "party": "customer",
+        "connector": "getCancelledOrders"
+      },
+      "destination": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateDataConnection"
+      },
+      "partnerGroup": "customer-eSyncMate",
+      "group": "Orders",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 30
+      },
+      "module": "cancellations",
+      "optional": true
+    },
+    {
+      "id": "walmartSendCancellationsToErp",
+      "name": "{{marketplaceLabel}} - Send Cancellations to ERP",
+      "routeType": "WalmartSendCancellationsToERP",
+      "source": {
+        "party": "eSyncMate",
+        "connector": "eSyncMateOrdersToCancelInErp"
+      },
+      "destination": {
+        "party": "SPARS",
+        "connector": "sparsCancelOrder"
+      },
+      "partnerGroup": "customer-SPARS",
+      "group": "Orders",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 30
+      },
+      "module": "cancellations",
+      "optional": true
+    },
+    {
+      "id": "shopifyProductSync",
+      "name": "{{marketplaceLabel}} - Sync Products",
+      "routeType": "ShopifyProductSync",
+      "partnerGroup": "customer-eSyncMate",
+      "group": "Inventory",
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 10
+      },
+      "optional": false,
+      "source": {
+        "party": "eSyncMate",
+        "connector": "whswInventoryGetData"
+      },
+      "destination": {
+        "party": "customer",
+        "connector": "whswInventoryUpload"
+      },
+      "module": "products"
+    }
+  ],
+  "flows": [
+    {
+      "id": "shipmentAsn",
+      "title": "{{marketplaceLabel}} - Shipment & ASN",
+      "description": "",
+      "routes": [
+        "fetchAsn",
+        "shopifyAsnShipmentNotification"
+      ]
+    },
+    {
+      "id": "cancellationProcessing",
+      "title": "{{marketplaceLabel}} - Cancellation Processing",
+      "description": "",
+      "routes": [
+        "fetchCancellations",
+        "shopifyCancellationLines",
+        "shopifyGetCancelledOrders",
+        "walmartSendCancellationsToErp"
+      ]
+    },
+    {
+      "id": "orderProcessing",
+      "title": "{{marketplaceLabel}} - Order Processing",
+      "description": "",
+      "routes": [
+        "shopifyGetOrders",
+        "placeOrder"
+      ]
+    },
+    {
+      "id": "inventorySync",
+      "title": "{{marketplaceLabel}} - Inventory Sync",
+      "description": "",
+      "routes": [
+        "fullInventory",
+        "differentialInventory",
+        "shopifyInventoryUpload",
+        "shopifyProductSync"
+      ]
+    }
+  ],
+  "routeOverrides": {
+    "differentialInventory": {
+      "schedule": {
+        "frequency": "Minutely",
+        "repeat": 45
+      }
+    },
+    "placeOrder": {
+      "map": {
+        "mode": "reuse",
+        "name": "Shopify Order Transformation"
+      }
+    }
+  },
+  "excludeRoutes": [],
+  "probes": [
+    {
+      "connector": "getOrders",
+      "kind": "shopifyShop"
+    }
+  ]
+}

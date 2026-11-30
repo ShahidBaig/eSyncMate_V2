@@ -16,7 +16,7 @@ Analyse the lead's two documents and produce one final development plan for revi
 - [x] Stage 1: P0-00..P0-04 done (decision sheet waits for the lead's sign-off)
 - [x] Stage 2 (P1-01..P1-05 database clean-up) done on dev; OB_01..OB_06 not at the client yet
 - [x] Stage 3 (P2-01..P2-05 C# clean-up) done on dev
-- [ ] Stage 4 (P3 templates: schema, loader, validator, extractor, erp-common, 8 templates)
+- [x] Stage 4 (P3 templates: schema, loader, validator, extractor, erp-common, 8 templates) done on dev
 
 ## Progress Log
 
@@ -289,6 +289,15 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **How**: compared the SPARS routes in the drafts of all 11 customers (script in the scratchpad); 5 routes in the block,
   newest form (WKE1000) where they differ; full feed time as a field; ASN schedule / order map per template via overrides.
 - **Result**: 161 checks PASS, golden unchanged, RouteWorker builds.
+
+### Step 24: Stage 4 - P3-04..11 the eight marketplace templates (Stage 4 complete)
+- **Files**: `eSyncMate.Processor/Provisioning/Templates/{amazon,walmart,target,lowes,macys,knot,michaels,shopify}.json`,
+  generator `Task00011-Customer-Onboarding/tools/build_templates.py`; `excludeRoutes` (model + loader), validator: unused
+  connector; 33 tests.
+- **Sources**: client export (routes, statuses, schedules, flows) + dev drafts (connector structure) + erp-common.
+- **Dev DB**: RouteTypes 81 ShopifyProductSync inserted (missing on dev, present at the client).
+- **Check**: every client-Active route of the 8 reference customers is a required route of its template.
+- **Result**: 194 checks PASS, golden unchanged.
 
 ## Summary
 (fill at the end)

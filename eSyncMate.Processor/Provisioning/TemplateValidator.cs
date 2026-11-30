@@ -153,6 +153,10 @@ namespace eSyncMate.Processor.Provisioning
                 foreach (TemplateRoute l_Route in template.Routes.Where(r => !template.Flows.Any(f => f.Routes.Contains(r.Id, StringComparer.OrdinalIgnoreCase))))
                     Problem($"route \"{l_Route.Id}\" is in no flow (it could never be activated)");
 
+            if (!template.IsBlock)
+                foreach (TemplateConnector l_Connector in template.Connectors.Where(c => !template.Routes.Any(r => r.Source.Connector.Equals(c.Id, StringComparison.OrdinalIgnoreCase) || r.Destination.Connector.Equals(c.Id, StringComparison.OrdinalIgnoreCase))))
+                    Problem($"connector \"{l_Connector.Id}\" is used by no route");
+
             foreach (TemplateProbe l_Probe in template.Probes)
             {
                 if (!TemplateProbe.Kinds.Contains(l_Probe.Kind)) Problem($"probe kind \"{l_Probe.Kind}\" is not one of {string.Join(", ", TemplateProbe.Kinds)}");
