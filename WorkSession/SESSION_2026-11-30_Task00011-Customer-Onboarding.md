@@ -261,5 +261,12 @@ Analyse the lead's two documents and produce one final development plan for revi
   misreads the many-branch procedure; changed to the real result.
 - **Stage 3 (P2-01, P2-02, P2-03, P2-04, P2-05) complete on dev.**
 
+### Step 20: Stage 4 - P3-01 template format, loader and validator
+- **Files**: new `eSyncMate.Processor/Provisioning/TemplateModels.cs`, `TemplateLoader.cs`, `TemplateValidator.cs`;
+  `eSyncMate.Processor.csproj` (Provisioning/Templates/*.json copied to output and publish); 22 tests in the test runner.
+- **Decisions**: placeholders {{...}} kept apart from the runtime tokens @...@; platform values (SPARS, DB) never typed in a
+  template; unknown JSON properties are an error (a misspelt key would otherwise be silently lost).
+- **Result**: 116 checks PASS, golden compare unchanged. Nothing uses the templates yet (P3-02 extractor, P3-03..11 templates next).
+
 ## Summary
 (fill at the end)

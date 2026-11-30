@@ -233,3 +233,23 @@ Then the API of this branch. The API also runs when none of them is applied.
   for AMA1005 only.
 
 ## Stage 3 (P2) is complete on dev
+
+## Stage 4 - P3-01 template format, loader and validator (2026-11-30)
+
+Code in `eSyncMate.Processor/Provisioning/` (no screen, no database change; nothing calls it yet):
+
+- `TemplateModels.cs` - one JSON file per marketplace: fields the developer enters (text / url / secret / number / bool / select),
+  warehouse mapping table, CustomerSettings rows, connectors, routes (route type by RouteTypesEnum name, source / destination
+  party + connector, partner group, map, schedule, module, optional), flows, connection probes.
+  Placeholders `{{name}}`: built-in (erpCustomerId, customerName, prefix, marketplaceLabel), the template's fields, and platform
+  values (SPARS URL / keys, eSyncMate DB) that are copied from the platform connectors, never typed. Runtime tokens such as
+  `@CUSTOMERID@` stay as they are.
+- `TemplateLoader.cs` - reads `Provisioning/Templates/*.json` next to the application (copied at build and publish), merges the
+  blocks in "include" (e.g. erp-common; same id = the template's item wins), cached, `Reload()`. Refuses: a misspelt property,
+  two files with one key, a missing include, an include loop.
+- `TemplateValidator.cs` - returns every problem: missing / duplicate ids, unknown route type, connector, party, partner group,
+  frequency, a route in no flow or in two flows, unknown placeholder, a fixed secret in connector data or a long fixed header
+  value, a secret field with a default. With a connection string also: route types in RouteTypes, connector types in
+  ConnectorTypes, maps in Maps, procedures of the connector commands exist.
+- Tests: 22 (116 in total, all PASS); golden compare unchanged.
+

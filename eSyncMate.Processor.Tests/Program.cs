@@ -38,6 +38,7 @@ await TargetSellerTests();
 RouteLookupTests();
 TestRunTests();
 SmallFixTests();
+TemplateTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -593,6 +594,131 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P3-01]: template format, loader and validator (files in a temp folder; database checks read only on dev) ──
+void TemplateTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P3-01] Templates: loader and validator ==");
+
+    string l_Folder = Path.Combine(Path.GetTempPath(), "esm-templates-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(l_Folder);
+
+    string l_Block = @"{
+  ""key"": ""erp-common"", ""isBlock"": true,
+  ""connectors"": [
+    { ""id"": ""db"", ""name"": ""{{prefix}} - eSyncMate DB"", ""connectorType"": ""eSyncMate"", ""copyFrom"": ""platform.db"",
+      ""data"": { ""ConnectivityType"": ""SqlServer"", ""CommandType"": ""SP"", ""Command"": ""EXEC Sp_SCS_GetProductCatalog @CUSTOMERID@,@ROUTETYPEID@,@USERNO@"" } },
+    { ""id"": ""spars"", ""name"": ""{{prefix}} - SPARS"", ""connectorType"": ""SPARS"", ""copyFrom"": ""platform.spars"",
+      ""data"": { ""ConnectivityType"": ""Rest"", ""BaseUrl"": ""{{platform.spars.baseUrl}}"", ""ConsumerKey"": ""{{platform.spars.consumerKey}}"" } }
+  ],
+  ""routes"": [
+    { ""id"": ""fullInv"", ""name"": ""{{marketplaceLabel}} - Fetch Full Inventory from ERP"", ""routeType"": ""SCSFullInventoryFeed"",
+      ""source"": { ""party"": ""SPARS"", ""connector"": ""spars"" }, ""destination"": { ""party"": ""eSyncMate"", ""connector"": ""db"" },
+      ""partnerGroup"": ""customer-SPARS"", ""group"": ""Inventory Feed"", ""module"": ""inventory"",
+      ""schedule"": { ""frequency"": ""Daily"", ""executionTime"": ""02:00"" } },
+    { ""id"": ""shared"", ""name"": ""block version"", ""routeType"": ""SCSPlaceOrder"",
+      ""source"": { ""party"": ""eSyncMate"", ""connector"": ""db"" }, ""destination"": { ""party"": ""SPARS"", ""connector"": ""spars"" },
+      ""partnerGroup"": ""customer-SPARS"", ""group"": ""Orders"", ""module"": ""orders"", ""schedule"": { ""frequency"": ""Minutely"", ""repeat"": 15 } }
+  ]
+}";
+
+    string l_Knot = @"{
+  ""key"": ""knot"", ""version"": ""1.0.0"", ""marketplaceCode"": ""KNOT"", ""displayName"": ""The Knot (Mirakl)"", ""include"": [ ""erp-common"" ],
+  ""fields"": [
+    { ""key"": ""apiKey"", ""label"": ""Mirakl API key"", ""type"": ""secret"", ""required"": true },
+    { ""key"": ""baseUrl"", ""label"": ""Mirakl URL"", ""type"": ""url"", ""required"": true, ""default"": ""https://theknot-prod.mirakl.net"" }
+  ],
+  ""connectors"": [
+    { ""id"": ""mirakl"", ""name"": ""{{prefix}} - Mirakl"", ""connectorType"": ""eSyncMate"",
+      ""data"": { ""ConnectivityType"": ""Rest"", ""BaseUrl"": ""{{baseUrl}}"", ""Headers"": [ { ""Name"": ""Authorization"", ""Value"": ""{{apiKey}}"" } ] } }
+  ],
+  ""routes"": [
+    { ""id"": ""getOrders"", ""name"": ""{{marketplaceLabel}} - Get Orders"", ""routeType"": ""KnotGetOrders"",
+      ""source"": { ""party"": ""customer"", ""connector"": ""mirakl"" }, ""destination"": { ""party"": ""eSyncMate"", ""connector"": ""db"" },
+      ""partnerGroup"": ""customer-eSyncMate"", ""group"": ""Orders"", ""module"": ""orders"", ""schedule"": { ""frequency"": ""Minutely"", ""repeat"": 30 } },
+    { ""id"": ""shared"", ""name"": ""{{marketplaceLabel}} - Place Orders in ERP"", ""routeType"": ""SCSPlaceOrder"",
+      ""source"": { ""party"": ""eSyncMate"", ""connector"": ""db"" }, ""destination"": { ""party"": ""SPARS"", ""connector"": ""spars"" },
+      ""partnerGroup"": ""customer-SPARS"", ""group"": ""Orders"", ""module"": ""orders"", ""schedule"": { ""frequency"": ""Minutely"", ""repeat"": 15 } }
+  ],
+  ""flows"": [
+    { ""id"": ""inv"", ""title"": ""{{marketplaceLabel}} - Inventory"", ""routes"": [ ""fullInv"" ] },
+    { ""id"": ""ord"", ""title"": ""{{marketplaceLabel}} - Orders"", ""routes"": [ ""getOrders"", ""shared"" ] }
+  ],
+  ""probes"": [ { ""connector"": ""mirakl"", ""kind"": ""miraklAccount"" } ]
+}";
+
+    File.WriteAllText(Path.Combine(l_Folder, "erp-common.json"), l_Block);
+    File.WriteAllText(Path.Combine(l_Folder, "knot.json"), l_Knot);
+
+    try
+    {
+        var l_All = eSyncMate.Processor.Provisioning.TemplateLoader.LoadAll(l_Folder);
+        var l_Template = l_All["knot"];
+
+        Check("loader reads every file (template + block)", l_All.Count == 2);
+        Check("only templates are offered, blocks are not", eSyncMate.Processor.Provisioning.TemplateLoader.Marketplaces(l_Folder).Select(x => x.Key).SequenceEqual(new[] { "knot" }));
+        Check("include merges the block's connectors and routes", l_Template.Connectors.Select(c => c.Id).OrderBy(x => x).SequenceEqual(new[] { "db", "mirakl", "spars" }) && l_Template.Routes.Count == 3);
+        Check("same id in block and template = the template's item wins", l_Template.Routes.Single(r => r.Id == "shared").Name.Contains("Place Orders"));
+        Check("the block read from disk is not changed by the merge", l_All["erp-common"].Routes.Single(r => r.Id == "shared").Name == "block version");
+
+        List<string> l_Problems = eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Template);
+        Check("a correct template has no problems (file checks)", l_Problems.Count == 0, string.Join(" | ", l_Problems));
+
+        string l_ConnectionString = Golden.DevConnection();
+        l_Problems = eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Template, l_ConnectionString);
+        Check("... and none against the dev database (route types, connector types, procedures)", l_Problems.Count == 0, string.Join(" | ", l_Problems));
+
+        // wrong templates: every mistake is reported
+        var l_Bad = Newtonsoft.Json.JsonConvert.DeserializeObject<eSyncMate.Processor.Provisioning.MarketplaceTemplate>(Newtonsoft.Json.JsonConvert.SerializeObject(l_Template))!;
+        l_Bad.Connectors.Single(c => c.Id == "mirakl").Data["Password"] = "RealPassword123";
+        l_Bad.Routes.Single(r => r.Id == "getOrders").RouteType = "NoSuchRouteType";
+        l_Bad.Routes.Single(r => r.Id == "getOrders").Name = "{{unknownValue}} - Get Orders";
+        l_Bad.Routes.Single(r => r.Id == "getOrders").Destination.Connector = "nothere";
+        l_Bad.Flows.Single(f => f.Id == "inv").Routes.Add("ghost");
+        l_Bad.Flows.Single(f => f.Id == "ord").Routes.Remove("shared");
+        l_Bad.Fields.Add(new eSyncMate.Processor.Provisioning.TemplateField { Key = "token", Type = "secret", Default = "abc" });
+        l_Bad.Routes.Add(new eSyncMate.Processor.Provisioning.TemplateRoute { Id = "getOrders", Name = "x", RouteType = "KnotGetOrders", PartnerGroup = "customer-SPARS", Module = "orders",
+            Source = l_Template.Routes[0].Source, Destination = l_Template.Routes[0].Destination, Schedule = new eSyncMate.Processor.Provisioning.TemplateSchedule { Frequency = "Daily" } });
+        l_Bad.Routes.Single(r => r.Name == "x").Map = new eSyncMate.Processor.Provisioning.TemplateMap { Name = "No Such Map" };
+
+        l_Problems = eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Bad, l_ConnectionString);
+        string l_All2 = string.Join(" | ", l_Problems);
+
+        Check("a fixed secret in connector data is refused", l_All2.Contains("data.Password holds a value"));
+        Check("an unknown route type is refused", l_All2.Contains("\"NoSuchRouteType\" is not a RouteTypesEnum name"));
+        Check("an unknown placeholder is refused", l_All2.Contains("{{unknownValue}}"));
+        Check("a route pointing at a missing connector is refused", l_All2.Contains("destination.connector \"nothere\""));
+        Check("a flow with an unknown route is refused", l_All2.Contains("route \"ghost\" is not a route"));
+        Check("a route in no flow is refused", l_All2.Contains("route \"shared\" is in no flow"));
+        Check("a secret field with a default is refused", l_All2.Contains("a secret must not have a default"));
+        Check("a duplicate route id is refused", l_All2.Contains("route id \"getOrders\" is used twice"));
+        Check("a map missing in the database is refused", l_All2.Contains("map \"No Such Map\" is not in table Maps"));
+
+        Check("ProcedureOf reads the procedure name of a command", eSyncMate.Processor.Provisioning.TemplateValidator.ProcedureOf("EXEC [dbo].[Sp_SCS_GetProductCatalog] 'X'") == "Sp_SCS_GetProductCatalog"
+            && eSyncMate.Processor.Provisioning.TemplateValidator.ProcedureOf("SELECT 1") == null);
+
+        // loader errors
+        string LoadError(params (string File, string Json)[] files)
+        {
+            string l_Dir = Path.Combine(l_Folder, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(l_Dir);
+            foreach (var f in files) File.WriteAllText(Path.Combine(l_Dir, f.File), f.Json);
+            try { eSyncMate.Processor.Provisioning.TemplateLoader.LoadAll(l_Dir); return "no error"; }
+            catch (InvalidDataException ex) { return ex.Message; }
+        }
+
+        Check("an include of a missing block is refused", LoadError(("a.json", @"{ ""key"": ""a"", ""include"": [ ""nope"" ] }")).Contains("\"nope\", which does not exist"));
+        Check("a template including itself (a -> b -> a) is refused", LoadError(("a.json", @"{ ""key"": ""a"", ""include"": [ ""b"" ] }"), ("b.json", @"{ ""key"": ""b"", ""include"": [ ""a"" ] }")).Contains("includes itself"));
+        Check("two files with the same key are refused", LoadError(("a.json", @"{ ""key"": ""a"" }"), ("b.json", @"{ ""key"": ""a"" }")).Contains("is used by two files"));
+        Check("a misspelt property is refused (not silently ignored)", LoadError(("a.json", @"{ ""key"": ""a"", ""rotues"": [] }")).Contains("rotues"));
+        Check("a missing folder gives no templates (no error)", eSyncMate.Processor.Provisioning.TemplateLoader.LoadAll(Path.Combine(l_Folder, "missing")).Count == 0);
+    }
+    finally
+    {
+        try { Directory.Delete(l_Folder, true); } catch (IOException) { }
+    }
 }
 
 // ── Task 00011 [P2-05]: Knot price branch, Walmart ship nodes per customer (dev database, read only) ──
