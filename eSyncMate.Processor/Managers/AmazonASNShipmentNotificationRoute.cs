@@ -130,7 +130,7 @@ namespace eSyncMate.Processor.Managers
 
                             l_AmazonASNRequestModel = new AmazonASNRequestModel();
 
-                            l_AmazonASNRequestModel.marketplaceId = "ATVPDKIKX0DER";
+                            l_AmazonASNRequestModel.marketplaceId = AmazonConnector.GetMarketplaceId(l_DestinationConnector);   // Task 00011 [P2-03]
 
                             l_AmazonASNRequestModel.packageDetail.packageReferenceId = item["OrderDetailID"].ToString(); 
                             l_AmazonASNRequestModel.packageDetail.carrierCode = item["LevelOfService"].ToString();
@@ -451,7 +451,7 @@ namespace eSyncMate.Processor.Managers
                         {
                             l_AmazonASNRequestModel = new AmazonASNRequestModel();
 
-                            l_AmazonASNRequestModel.marketplaceId = "ATVPDKIKX0DER";
+                            l_AmazonASNRequestModel.marketplaceId = AmazonConnector.GetMarketplaceId(l_DestinationConnector);   // Task 00011 [P2-03]
 
                             l_AmazonASNRequestModel.packageDetail.packageReferenceId = item["OrderDetailID"].ToString();
                             l_AmazonASNRequestModel.packageDetail.carrierCode = item["LevelOfService"].ToString();

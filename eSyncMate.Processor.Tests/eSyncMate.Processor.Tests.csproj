@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Task 00011: small console test runner for the Processor (no test framework needed).
+       Run:  see README in Program.cs (dotnet run, Release, this project)
+       Not part of the solution, so it is never published with the API. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\eSyncMate.Processor\eSyncMate.Processor.csproj" />
+  </ItemGroup>
+
+</Project>

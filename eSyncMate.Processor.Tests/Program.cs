@@ -1,0 +1,197 @@
+using eSyncMate.Processor.Connections;
+using eSyncMate.Processor.Models;
+using RestSharp;
+using Parameter = eSyncMate.Processor.Models.Parameter;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Web;
+
+// Task 00011: console test runner. Each test prints PASS / FAIL; the exit code is the number of failures.
+// A local fake server stands in for Amazon, so no real marketplace is called.
+
+int failures = 0;
+
+void Check(string name, bool ok, string detail = "")
+{
+    Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {name}{(string.IsNullOrEmpty(detail) ? "" : "  -> " + detail)}");
+
+    if (!ok)
+        failures++;
+}
+
+await AmazonTokenTests();
+
+Console.WriteLine();
+Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
+
+return failures;
+
+// ── Task 00011 [P2-03]: Amazon token per customer, marketplace / seller id from the connector ──────────────────
+async Task AmazonTokenTests()
+{
+    Console.WriteLine("== [P2-03] Amazon token cache and connector settings ==");
+
+    const string l_Root = "http://localhost:5199/";
+    ConcurrentDictionary<string, int> l_TokenCalls = new();
+    ConcurrentQueue<(string Token, string Query)> l_ApiCalls = new();
+
+    using HttpListener l_Server = new HttpListener();
+
+    l_Server.Prefixes.Add(l_Root);
+    l_Server.Start();
+
+    using CancellationTokenSource l_Stop = new CancellationTokenSource();
+
+    Task l_Loop = Task.Run(async () =>
+    {
+        while (!l_Stop.IsCancellationRequested)
+        {
+            HttpListenerContext l_Context;
+
+            try { l_Context = await l_Server.GetContextAsync(); }
+            catch { break; }
+
+            _ = Task.Run(async () =>
+            {
+                string l_Path = l_Context.Request.Url?.AbsolutePath ?? "";
+                string l_Json;
+
+                if (l_Path == "/token")
+                {
+                    using StreamReader l_Reader = new StreamReader(l_Context.Request.InputStream, Encoding.UTF8);
+                    var l_Form = HttpUtility.ParseQueryString(await l_Reader.ReadToEndAsync());
+                    string l_Client = l_Form["client_id"] ?? "";
+                    int l_Count = l_TokenCalls.AddOrUpdate(l_Client, 1, (_, v) => v + 1);
+
+                    // slow answer, so parallel callers overlap the way two routes would
+                    await Task.Delay(300);
+
+                    if (l_Client == "BAD")
+                    {
+                        l_Context.Response.StatusCode = 400;
+                        l_Json = "{\"error\":\"invalid_grant\"}";
+                    }
+                    else
+                    {
+                        l_Json = $"{{\"access_token\":\"TOKEN-{l_Client}-{l_Count}\",\"token_type\":\"bearer\",\"expires_in\":3600}}";
+                    }
+                }
+                else
+                {
+                    l_ApiCalls.Enqueue((l_Context.Request.Headers["x-amz-access-token"] ?? "", l_Context.Request.Url?.Query ?? ""));
+                    l_Json = "{\"payload\":{}}";
+                }
+
+                byte[] l_Bytes = Encoding.UTF8.GetBytes(l_Json);
+
+                l_Context.Response.ContentType = "application/json";
+                await l_Context.Response.OutputStream.WriteAsync(l_Bytes);
+                l_Context.Response.Close();
+            });
+        }
+    });
+
+    string l_RealEndpoint = AmazonConnector.TokenEndpoint;
+
+    AmazonConnector.TokenEndpoint = l_Root + "token";
+
+    try
+    {
+        // 1. Two Amazon customers at the same time: each gets its own token
+        List<Task<(string Client, string Token)>> l_Tasks = new();
+
+        for (int i = 0; i < 40; i++)
+        {
+            string l_Client = i % 2 == 0 ? "CLIENT-A" : "CLIENT-B";
+
+            l_Tasks.Add(Task.Run(async () => (l_Client, await AmazonConnector.GetAccessToken(l_Client, "secret", "app", "refresh-" + l_Client))));
+        }
+
+        var l_Results = await Task.WhenAll(l_Tasks);
+        int l_Wrong = l_Results.Count(r => !r.Token.StartsWith("TOKEN-" + r.Client + "-"));
+
+        Check("40 parallel calls, 2 customers: nobody received the other customer's token", l_Wrong == 0, $"{l_Wrong} wrong of {l_Results.Length}");
+
+        // 2. Cached: Amazon was asked once per customer
+        Check("token is cached: one request to Amazon per customer",
+            l_TokenCalls.GetValueOrDefault("CLIENT-A") == 1 && l_TokenCalls.GetValueOrDefault("CLIENT-B") == 1,
+            $"A={l_TokenCalls.GetValueOrDefault("CLIENT-A")} B={l_TokenCalls.GetValueOrDefault("CLIENT-B")}");
+
+        // 3. Same application, another seller authorization (refresh token) = another cache entry
+        string l_Other = await AmazonConnector.GetAccessToken("CLIENT-A", "secret", "app", "refresh-of-another-seller");
+
+        Check("same client id with another refresh token gets its own token", l_Other == "TOKEN-CLIENT-A-2", l_Other);
+
+        // 4. A refused token request is an error and is not cached
+        string l_Error = "";
+
+        try { await AmazonConnector.GetAccessToken("BAD", "secret", "app", "refresh-bad"); }
+        catch (Exception ex) { l_Error = ex.Message; }
+
+        Check("refused token request throws with Amazon's answer", l_Error.Contains("HTTP 400") && l_Error.Contains("invalid_grant"), l_Error);
+
+        try { await AmazonConnector.GetAccessToken("BAD", "secret", "app", "refresh-bad"); } catch { }
+
+        Check("a failed request is not cached (asked again)", l_TokenCalls.GetValueOrDefault("BAD") == 2, $"calls={l_TokenCalls.GetValueOrDefault("BAD")}");
+
+        // 5. Marketplace / seller id settings
+        ConnectorDataModel l_Plain = new ConnectorDataModel();
+        ConnectorDataModel l_Configured = new ConnectorDataModel
+        {
+            Parmeters = new List<Parameter>
+            {
+                new Parameter { Name = "marketplaceId", Value = "A2EUQ1WTGCTBG2" },
+                new Parameter { Name = "sellerId", Value = "SELLER-CA" }
+            }
+        };
+
+        Check("no parameter: US marketplace as before", AmazonConnector.GetMarketplaceId(l_Plain) == "ATVPDKIKX0DER", AmazonConnector.GetMarketplaceId(l_Plain));
+        Check("no parameter: seller id empty, so the route keeps its own source", AmazonConnector.GetSellerId(l_Plain) == "");
+        Check("marketplaceId parameter is used", AmazonConnector.GetMarketplaceId(l_Configured) == "A2EUQ1WTGCTBG2");
+        Check("sellerId parameter is used", AmazonConnector.GetSellerId(l_Configured) == "SELLER-CA");
+
+        // 6. Through RestConnector (the path of Get Orders / ASN / status): own token in the header,
+        //    the two settings are not sent to Amazon, a normal parameter still is
+        async Task<RestResponse> Call(string client)
+        {
+            return await RestConnector.Execute(new ConnectorDataModel
+            {
+                AuthType = "AmazonGetToken",
+                BaseUrl = l_Root.TrimEnd('/'),
+                Url = "/orders/v0/orders",
+                Method = "GET",
+                ConsumerKey = client,
+                ConsumerSecret = "secret",
+                Realm = "app",
+                TokenSecret = "refresh-" + client,
+                Parmeters = new List<Parameter>
+                {
+                    new Parameter { Name = "marketplaceId", Value = "A2EUQ1WTGCTBG2" },
+                    new Parameter { Name = "sellerId", Value = "SELLER-X" },
+                    new Parameter { Name = "OrderStatuses", Value = "Unshipped" }
+                }
+            }, string.Empty);
+        }
+
+        await Task.WhenAll(Call("CLIENT-A"), Call("CLIENT-B"), Call("CLIENT-A"), Call("CLIENT-B"));
+
+        var l_Calls = l_ApiCalls.ToArray();
+
+        Check("RestConnector: 4 calls reached the API", l_Calls.Length == 4, $"calls={l_Calls.Length}");
+        Check("RestConnector: header carries a cached token of customer A or B",
+            l_Calls.All(c => c.Token == "TOKEN-CLIENT-A-1" || c.Token == "TOKEN-CLIENT-B-1"),
+            string.Join(", ", l_Calls.Select(c => c.Token).Distinct()));
+        Check("RestConnector: both customers' tokens were used",
+            l_Calls.Count(c => c.Token == "TOKEN-CLIENT-A-1") == 2 && l_Calls.Count(c => c.Token == "TOKEN-CLIENT-B-1") == 2);
+        Check("RestConnector: marketplaceId / sellerId are not sent as query parameters",
+            l_Calls.All(c => !c.Query.Contains("marketplaceId") && !c.Query.Contains("sellerId")), l_Calls.FirstOrDefault().Query);
+        Check("RestConnector: a normal parameter is still sent", l_Calls.All(c => c.Query.Contains("OrderStatuses=Unshipped")));
+    }
+    finally
+    {
+        AmazonConnector.TokenEndpoint = l_RealEndpoint;
+        l_Stop.Cancel();
+        l_Server.Stop();
+    }
+}

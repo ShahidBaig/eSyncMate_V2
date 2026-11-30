@@ -78,7 +78,7 @@ namespace eSyncMate.Processor.Managers
                         {
                             // your original first-page query (keep as-is)
                             l_SourceConnector.Url = l_SourceConnector.BaseUrl
-                                + $"/orders/v0/orders?MarketplaceIds=ATVPDKIKX0DER&CreatedAfter={formattedStartDate}&OrderStatuses=Unshipped";
+                                + $"/orders/v0/orders?MarketplaceIds={AmazonConnector.GetMarketplaceId(l_SourceConnector)}&CreatedAfter={formattedStartDate}&OrderStatuses=Unshipped";   // Task 00011 [P2-03]
                         }
                         else
                         {

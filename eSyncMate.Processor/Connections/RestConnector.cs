@@ -84,13 +84,11 @@ retry:
 
                 if (connector.AuthType == "AmazonGetToken")
                 {
-                    AmazonConnector l_AmazonConnector = new AmazonConnector();
-
-                    await l_AmazonConnector.GetApiToken(connector.BaseUrl, connector.ConsumerKey, connector.ConsumerSecret, connector.Realm, connector.TokenSecret, "refresh_token");
+                    // Task 00011 [P2-03]: token of THIS connector's Amazon application (cached per client), not a shared static field
+                    string l_AmazonToken = await AmazonConnector.GetAccessToken(connector.ConsumerKey, connector.ConsumerSecret, connector.Realm, connector.TokenSecret);
                     
-                    //connector.Token = AmazonConnector.Token;
                     
-                    request.AddHeader("x-amz-access-token", AmazonConnector.Token);
+                    request.AddHeader("x-amz-access-token", l_AmazonToken);
                 }
 
                 // Only take the OAuth path when the customer's UseNewAuthentication flag is ON;
@@ -130,6 +128,10 @@ retry:
                 {
                     foreach (Models.Parameter l_Parameter in connector.Parmeters)
                     {
+                        // Task 00011 [P2-03]: "marketplaceId" / "sellerId" on an Amazon connector are settings, not query parameters
+                        if (connector.AuthType == "AmazonGetToken" && AmazonConnector.IsSettingParameter(l_Parameter.Name))
+                            continue;
+
                         request.AddQueryParameter(l_Parameter.Name, l_Parameter.Value);
                     }
                 }

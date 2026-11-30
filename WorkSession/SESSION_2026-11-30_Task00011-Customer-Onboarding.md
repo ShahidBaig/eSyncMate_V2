@@ -12,7 +12,8 @@ Analyse the lead's two documents and produce one final development plan for revi
 - [x] Lead's code findings re-checked on SF-00011
 - [x] Development plan published for review
 - [ ] User / lead answer the five decisions
-- [ ] Stage 0 (P0-00 ASN branches, P2-03 Amazon token) - not started
+- [x] Stage 0: P2-03 Amazon token done; P0-00 needs no change (client already has the branches)
+- [ ] Stage 1 (P0 discovery) - next
 
 ## Progress Log
 
@@ -50,6 +51,30 @@ Analyse the lead's two documents and produce one final development plan for revi
   (`Task00011_Development_Plan.html`, standalone copy of the artifact), `README.md` and, later, all scripts of the task
   (lead's names `OB_NN_*.sql` + `_Verify` + `_Revert`). This replaces the lead's `eSyncMate.Data/Tasks/OB/`.
 - Plan artifact updated to version 2 with the folder decision.
+
+### Step 5: Stage 0 - P2-03 Amazon token per customer, marketplace / seller id from the connector
+- **Approved**: the user reviewed the plan and told me to implement, run SQL on the DBs, verify each step in the browser,
+  then commit + push and go to the next step.
+- **Files changed**: `Connections/AmazonConnector.cs` (token cache per client id + refresh token, `GetMarketplaceId`,
+  `GetSellerId`, `IsSettingParameter`; static `Token` field removed), `Connections/RestConnector.cs` (uses the returned
+  token; does not send the two setting parameters as query parameters), `Managers/AmazonGetOrdersRoute.cs`,
+  `AmazonASNShipmentNotificationRoute.cs`, `AmazonUploadInventoryRoute.cs`, `AmazonUploadWarehouseWiseInventoryRoute.cs`.
+- **Behaviour without the parameters**: unchanged (US marketplace; seller id = former literal / Sp_GetAmazonSellerId).
+- **New**: `eSyncMate.Processor.Tests` (console test runner, not in the solution). `dotnet run -c Release --project
+  eSyncMate.Processor.Tests` -> 14 checks PASS (fake Amazon server on localhost:5199; 40 parallel calls, 2 customers).
+- **Builds**: Processor and RouteWorker Release build succeeded.
+- **Browser (localhost:5015, user majid, API from the new build on :5000)**: login, Dashboard, Routes and Connectors
+  screens load. No Amazon route was run (dev connectors hold real Amazon credentials).
+- **Note**: the two upload-inventory routes have their own `GetToken` (no shared field) and were not changed there.
+
+### Step 6: Stage 0 - P0-00 ASN branches: nothing to do
+- Dev DB lacked branches for AMA1006 / WAL4001MPCA; I wrote + tested apply / verify / revert scripts on dev.
+- The user then scripted the CLIENT procedure: it already has both branches. The user ran the client copy on dev
+  ("sp must be same as the client DB"), so my patch is gone and the three scripts were deleted (not needed anywhere).
+- Client copy saved as `eSyncMate.Data/Tables/Task00011-Customer-Onboarding/live/SP_OrdersData_client_2026-11-30.sql`.
+- Findings for P1-02 (in the task README): `@p_OrderId` single order re-transmit only in the WKE1000 branch at the client;
+  WAL4001MP runs the Target branch too (two result sets). Old dev definition kept in dev table ZDB_OB_P000_SP_OrdersData.
+- **Rule from the user**: dev procedures must equal the client's; get the client copy before changing one.
 
 ## Summary
 (fill at the end)

@@ -290,7 +290,7 @@ namespace eSyncMate.Processor.Managers
                     feedUrl = createDocumentResponse["url"].ToString();
                     jsonrequest = string.Empty;
 
-                    jsonrequest = GenerateInventoryFeedXml(this.data, this.feed, this.sourceConnector.ConnectionString, this.bacthID, this.ShipNodeData, l_Guid, this.sourceConnector.CustomerID);
+                    jsonrequest = GenerateInventoryFeedXml(this.data, this.feed, this.sourceConnector.ConnectionString, this.bacthID, this.ShipNodeData, l_Guid, this.sourceConnector.CustomerID, AmazonConnector.GetSellerId(this.destinationConnector));
                     //jsonrequest = GenerateInventoryFeedXmlPathWise(this.data, this.feed, this.sourceConnector.ConnectionString, this.bacthID, this.ShipNodeData, l_Guid);
 
                 }
@@ -317,7 +317,7 @@ namespace eSyncMate.Processor.Managers
 
                     try
                     {
-                        JObject l_responseSubmitFeed = await SubmitFeed(feedDocumentId, token, this.destinationConnector.BaseUrl);
+                        JObject l_responseSubmitFeed = await SubmitFeed(feedDocumentId, token, this.destinationConnector.BaseUrl, AmazonConnector.GetMarketplaceId(this.destinationConnector));
                         submitFeedResponse = l_responseSubmitFeed.ToString(Newtonsoft.Json.Formatting.Indented);
 
                         feedId = l_responseSubmitFeed["feedId"].ToString();
@@ -443,7 +443,7 @@ namespace eSyncMate.Processor.Managers
         //    }
         //}
 
-        private static string GenerateInventoryFeedXml(DataTable inventoryData, SCSInventoryFeed feed, string ConnectionString, string batchID, DataTable shipNodeData, string p_Guid, string customerID)
+        private static string GenerateInventoryFeedXml(DataTable inventoryData, SCSInventoryFeed feed, string ConnectionString, string batchID, DataTable shipNodeData, string p_Guid, string customerID, string sellerId = "")
         {
             StringBuilder xml = new StringBuilder();
             feed.UseConnection(ConnectionString);
@@ -455,7 +455,8 @@ namespace eSyncMate.Processor.Managers
 
                 AmazonInventoryRequestModel l_AmazonInventoryRequestModel = new AmazonInventoryRequestModel();
 
-                l_AmazonInventoryRequestModel.header.sellerId = SCSInventoryFeed.GetAmazonSellerId(ConnectionString, customerID);
+                // Task 00011 [P2-03]: seller id of the connector (parameter "sellerId") first; Sp_GetAmazonSellerId as before when not set
+                l_AmazonInventoryRequestModel.header.sellerId = string.IsNullOrEmpty(sellerId) ? SCSInventoryFeed.GetAmazonSellerId(ConnectionString, customerID) : sellerId;
 
                 l_AmazonInventoryRequestModel.header.version = "2.0";
                 l_AmazonInventoryRequestModel.header.issueLocale = "en_US";
@@ -557,7 +558,7 @@ namespace eSyncMate.Processor.Managers
 
                 AmazonInventoryFeedPatchWiseModel l_AmazonInventoryRequestModel = new AmazonInventoryFeedPatchWiseModel();
 
-                l_AmazonInventoryRequestModel.header.sellerId = "A3NX96R6O9JSG4";
+                l_AmazonInventoryRequestModel.header.sellerId = AmazonConnector.DefaultSellerId;   // Task 00011 [P2-03]
                 l_AmazonInventoryRequestModel.header.version = "2.0";
                 l_AmazonInventoryRequestModel.header.issueLocale = "en_US";
                 int messageId = 1;
@@ -860,7 +861,7 @@ namespace eSyncMate.Processor.Managers
         //    return (HttpStatusCode)response.StatusCode;
         //}
 
-        private static async Task<JObject> SubmitFeed(string feedDocumentId, string token,string l_baseurl)
+        private static async Task<JObject> SubmitFeed(string feedDocumentId, string token,string l_baseurl, string marketplaceId = AmazonConnector.DefaultMarketplaceId)
         {
             // Set the destination URL for the Submit Feed API endpoint
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{l_baseurl}/feeds/2021-06-30/feeds");
@@ -874,7 +875,7 @@ namespace eSyncMate.Processor.Managers
                 {
                     feedType = "JSON_LISTINGS_FEED",
                     inputFeedDocumentId = feedDocumentId,
-                    marketplaceIds = new[] { "ATVPDKIKX0DER" },
+                    marketplaceIds = new[] { marketplaceId },   // Task 00011 [P2-03]
                     feedOptions = new { }
                 };
 

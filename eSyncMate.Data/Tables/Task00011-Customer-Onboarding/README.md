@@ -23,3 +23,25 @@ Rules:
 - Run on the dev database first; at the client only through SSMS, dry run first.
 - A script never changes a route's Status, schedule or JobID and never deletes live rows.
 - No passwords, keys or tokens in any script.
+
+## SP_OrdersData: client = dev (2026-11-30)
+
+Rule (user, 2026-11-30): the dev database must have the same procedures as the client. Before changing a procedure,
+get the client's live copy and bring dev to it first.
+
+`live/SP_OrdersData_client_2026-11-30.sql` is the client's live procedure (scripted by the user in SSMS). The user ran
+it on dev the same day, so dev and client are identical now.
+
+Result for P0-00 (ASN branches of AMA1006 and WAL4001MPCA): **nothing to do**. The client already has an own branch for
+both; only the old dev copy and the repo copy lacked them. No script was needed, so none is kept here.
+
+Findings in the live procedure, for P1-02 (generic ASN mode):
+- Single order re-transmit (`@p_OrderId`) exists only in the WKE1000 branch. The C# ASN routes pass `@p_OrderId`
+  (`ExecuteSingle`), so Re-Transmit ASN for one order only works for Shopify. Repo script 75 (all branches) was never
+  run at the client. P1-02 has to add it for every marketplace.
+- The WAL4001MP branch is `IF ... END` followed by a new `IF` for WAL4001MPCA, so for WAL4001MP the Target branch at the
+  end runs too (a second result set that nobody reads). P1-02 removes this.
+- The repo file `eSyncMate.Data/Procedures/SP_OrdersData.sql` is not what is live (P0-02 replaces it).
+
+The dev definition from before the sync (with `@p_OrderId` in every branch) is saved on the dev database in
+`ZDB_OB_P000_SP_OrdersData` (row 1), for reference when writing P1-02.
