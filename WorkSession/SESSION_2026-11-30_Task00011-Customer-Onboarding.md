@@ -97,5 +97,18 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Still open for P0-02**: the repo copies under `eSyncMate.Data/Procedures` / `Views` are not yet replaced by the live
   versions (decide with the user: overwrite them or keep `live/` as the reference).
 
+### Step 9: Stage 1 - P0-01 client export received, P0-02 repo copies replaced, P0-03 decision sheet
+- **P0-02**: the user said "overwrite the repo copies with client versions". Replaced `Procedures/SP_OrdersData.sql`,
+  `Sp_ProductPrices.sql`, `Sp_ProductPricesFileHeaderColumn.sql`, `Sp_SCS_GetProductCatalog.sql`,
+  `Views/VW_AllSCSInventoryFeedData.sql`; new files `Procedures/Sp_GetAmazonSellerId.sql`, `Sp_GetOrderFieldMappings.sql`,
+  `Sp_NightlyCleanup_DeleteCustomerFeedData.sql`, `Sp_NightlyCleanup_DeleteCustomerLogTables.sql` (CREATE OR ALTER + header).
+  `Procedures/64_Create_OrderFieldMappings.sql` (table + seed + SP deployment script) was left as it is.
+- **P0-01**: the user ran the export at the client and pasted the nine grids. Saved as TSV in
+  `Task00011-Customer-Onboarding/live-config/` (git-ignored). 13 customers (client has MOR4778; customer Ids differ from dev).
+- **P0-03**: `P0-03_Decision_Sheet.md` written from the grids. Main points: Walmart live inventory is type 27 (not 75/76);
+  Target 18 and 32 both live; Knot has no price / cancellation routes; Amazon has four order maps; AMA1006, WAL4001MPCA and
+  WKE1000 have no OrderFieldMappings rows; AmazonWarehouseMap only for AMA1005; 187 of 235 connector rows encrypted.
+- **Open**: lead's sign-off on the sheet; compare the four Amazon maps; P0-04 golden baseline (needs a production copy).
+
 ## Summary
 (fill at the end)

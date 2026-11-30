@@ -8,12 +8,18 @@ eTaskage task #00011. Working branch: `SF-00011` (from `main`).
 - Lead's analysis report: https://claude.ai/artifact/MJf8zMZ1yK5iSBvQjgqASj
 - Lead's dev plan: https://claude.ai/artifact/Nw2je2jsTPSBSuiUoW4p4q
 
+## Results
+- `P0-03_Decision_Sheet.md` - which route types are live per marketplace (keep / retire), maps, and 14 findings from the
+  client export. Draft for the lead's sign-off.
+- `live/` - client definitions of 9 procedures / view. The repo copies under `eSyncMate.Data/Procedures` and `Views`
+  were replaced by these on 2026-11-30 (4 of them are new files).
+
 ## Scripts
 All SQL scripts of this task go in this folder.
 
 | Script | Sub-task | What it does | State |
 |---|---|---|---|
-| `OB_00_Export_Live_Config.sql` | P0-01 | Read only. Nine grids: customers, partner groups, routes, route types per customer, connectors, flows, warehouse mapping, order field mappings, per-customer tables. Selects no secret. | Tested on dev 2026-11-30. To be run at the client. |
+| `OB_00_Export_Live_Config.sql` | P0-01 | Read only. Nine grids: customers, partner groups, routes, route types per customer, connectors, flows, warehouse mapping, order field mappings, per-customer tables. Selects no secret. | Run at the client by the user 2026-11-30. Grids in `live-config/` (local only, git-ignored). |
 
 Naming (sub-task numbers are the lead's):
 
