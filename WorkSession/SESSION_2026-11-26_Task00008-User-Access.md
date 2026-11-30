@@ -47,3 +47,37 @@ The user asked for an HTML report with images first; implementation only after r
 - **Note**: users already stuck with a stored but never-used secret (from before this fix) still need Reset MFA once.
 - Not committed yet (also the Add User 2FA checkbox of step 3).
 - **Shown in Chrome (user watching)**: Majid signed out; t8.mfa2 first sign-in -> QR; page left without a code -> DB "nothing saved"; second sign-in -> QR again with a different image; the user scanned it with the phone and entered the code -> signed in, Change Password forced screen (user must change password), DB "secret saved" only now. Screenshots in the Chrome screenshot folder (-26 first QR, -27 second QR, -28 forced Change Password).
+
+### Step 5: Committed + pushed, eTaskage updated
+- Commit `172c307` (Add User 2FA checkbox + secret stored after the first correct code), pushed; origin = local.
+- Second comment posted on task #00008 in eTaskage ("Update 26 Nov 2026 - two more changes"); the task now shows 2 comments.
+
+### Step 6: Release10 published (user restored the client connection settings)
+- Checked: Processor / RouteWorker / AlertWorker `appsettings.json` and `CommonUtils.cs` equal the committed client values.
+- `dotnet publish ... -o D:\Deployment\BIZMATE\Release10\api` (435 files, settings + web.config identical to Release9; Task 00008, route fixes and deleteUser present in `api` and `api\RouteWorker`); `npx ng build --base-href /eSyncMate` (base href OK, prod API URL in the bundle, no localhost, new code present).
+- Package `D:\Deployment\BIZMATE\Release10\eSyncMate\`: api.zip (77.5 MB), ui.zip (2.4 MB), scripts\T8_01/T8_02/T8_99, README_Release10.txt (order: T8_01 first, then API + UI together).
+- Contains everything since Release9 up to commit 172c307 (route CustomerName keep, Flow schedule sync, hand cursors, Task 00008).
+- The local API is no longer running (stopped for the publish).
+
+### Step 7: Release10 database step done at the CLIENT (user's report)
+- T8_01 dry run: plan "will be added" for both; apply: After OK / OK; T8_02: both columns OK; 16 users listed, all MustChangePassword 0 (Tanveer, Id 2, not listed: DELETED, hidden by VW_Users). Next: deploy api.zip + ui.zip together.
+- **Release10 api.zip + ui.zip deployed at the client** (user's report, 2026-11-26). Post-deployment checks (refresh with 2FA, Add User boxes, Change Password for regular users) not yet confirmed.
+
+### Step 8: After the deployment users had to refresh - index.html no-cache rule for the next release
+- User: after deploying Release10 a browser refresh was needed to see the new UI (client users too). Cause: the UI `web.config` has no cache rule; the hashed .js/.css change per build, but index.html (which names them) can come from the browser cache.
+- Told the user: every client user refreshes once (Ctrl+F5) - especially 2FA users, since an old UI cannot finish the new 2FA sign-in.
+- Fix for Release11: `UI/src/web.config` - `<location path="index.html">` with `clientCache cacheControlMode="DisableCache"` (Cache-Control: no-cache, browser revalidates, 304 when unchanged). Valid XML; web.config is copied into the build (angular.json assets). Not tested on IIS (no local site); check after deployment with the response header of /eSyncMate/. Not committed.
+
+### Step 9: Macy's (MAC0149M) - no orders since 11/23 (investigation, no code change)
+- **What was done**: read-only checks on the client DB (user in SSMS). Last Macy's order 4822268066-A (Id 784476) 11/23 15:15;
+  normal volume 10-30/day, dropped from 11/20, zero from 11/24. Route 47 Active (Minutely 5, JobID 192360) but has no rows in
+  RouteLog / RouteData on the client; RouteExecutionLog table does not exist there. OrderData of 784476 shows our route
+  accepted the order on Macy's and the ASN was accepted 11/24, so the Macy's API connection works.
+- **Decisions**: no change made. The user e-mailed the client to check the Macy's portal (we have no access).
+- **Open**: Hangfire "Route [47]" last/next execution; if stale, re-activate route 47 from the Macy's Flow route row.
+
+### Step 10 (2026-11-30): WKE1000 orders refused by SPARS - item lists e-mailed to the client
+- **What was done**: query over Orders (status ERROR) + latest OrderData 'ERP-ERROR' found 42 orders / 31 items not set up in
+  SPARS, plus 1 order (175408, item WEVIV03KB2NA1) refused as "exclusive item for other customer(s)". Two private artifact
+  pages with ready-to-copy e-mails; the user sent both e-mails.
+- **Open**: Re-Process the orders after the client sets up / allows the items; re-run the query to see what is still blocked.
