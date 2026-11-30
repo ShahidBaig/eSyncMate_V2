@@ -215,7 +215,11 @@ namespace eSyncMate.Processor.Managers
             {
                 bool isCancelLine = false;
                 OrderDetail l_OrderDetail = new OrderDetail();
-                SCSGetOrderResponseModel order = GetOrdersData(l_Row["OrderNumber"].ToString());
+                // Task 00011 [P2-01]: the order is read from Target only when a cancelled line has no API line number, and with the
+                // customer's own Target connector (before: always, with keys of TAR6266P written in the code, for every customer)
+                SCSGetOrderResponseModel? order = null;
+                bool l_OrderRead = false;
+                string l_Customer = !string.IsNullOrWhiteSpace(sourceConnector.CustomerID) ? sourceConnector.CustomerID : route.CustomerName;
 
                 l_OrderDetail.UseConnection(sourceConnector.ConnectionString);
 
@@ -224,8 +228,22 @@ namespace eSyncMate.Processor.Managers
                     if ((l_detail.Status.ToUpper() == "CANCELLED" || l_detail.Remarks.Contains("CANCEL")))
                     {
                         Int32.TryParse(l_detail.APIOrderLineNo, out int lineNo);
-                        if(lineNo == 0)
+                        if (lineNo == 0)
+                        {
+                            if (!l_OrderRead)
+                            {
+                                order = TargetSellerApi.FindOrder(sourceConnector.ConnectionString, l_Customer, l_Row["OrderNumber"].ToString());
+                                l_OrderRead = true;
+                            }
+
+                            if (order?.order_lines == null || l_detail.Line_No < 1 || l_detail.Line_No > order.order_lines.Count)
+                            {
+                                route.SaveLog(LogTypeEnum.Error, $"Cancelled line {l_detail.Line_No} of order [{l_Row["OrderNumber"]}] has no API line number and the order could not be read from Target (customer {l_Customer}).", string.Empty, userNo);
+                                continue;
+                            }
+
                             lineNo = Convert.ToInt32(order.order_lines[l_detail.Line_No - 1].order_line_number);
+                        }
 
                         isCancelLine = true;
                         l_OrderDetail.UpdateCancelQty(Convert.ToInt32(l_Row["Id"]), lineNo, l_detail.OrderQty);
@@ -257,29 +275,6 @@ namespace eSyncMate.Processor.Managers
             }
 
             return "";
-        }
-
-        private static SCSGetOrderResponseModel GetOrdersData(string orderNumber)
-        {
-            RestClient client;
-            RestRequest request;
-            RestResponse response;
-            RestClientOptions options = new RestClientOptions("https://api.target.com/seller_orders/v1")
-            {
-                MaxTimeout = -1,
-            };
-
-            client = new RestClient(options);
-
-            request = new RestRequest($"sellers/5d949496fcd4b70097dfad5e/orders/{UrlValue.Escape(orderNumber)}", Method.Get);
-
-            request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
-            request.AddHeader("x-seller-token", "b6151b11b08e43ac81706a41a0d4ac00");
-            request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
-
-            response = client.Execute(request);
-
-            return JsonConvert.DeserializeObject<SCSGetOrderResponseModel>(response.Content);
         }
     }
 }

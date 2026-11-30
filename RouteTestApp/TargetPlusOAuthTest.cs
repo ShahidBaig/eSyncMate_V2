@@ -25,7 +25,7 @@ namespace RouteTestApp
 
         // ---- Target Seller API test call (endpoint change as needed) ----
         const string ApiUrl = "https://api.target.com/seller_orders/v1/orders";
-        const string ApiKey = "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8"; // TAR6266P x-api-key (from DownloadTargetItemsRoute)
+        const string ApiKey = "<<SET_IN_PRODUCTION>>"; // TAR6266P x-api-key (from DownloadTargetItemsRoute)
 
         public static async Task Run()
         {

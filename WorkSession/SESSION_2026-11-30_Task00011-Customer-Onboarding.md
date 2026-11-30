@@ -216,5 +216,16 @@ Analyse the lead's two documents and produce one final development plan for revi
   Golden compare + legacy = NO DIFFERENCES. **Browser**: Product Prices screen loads.
 - **Stage 2 (P1-01..P1-05) complete on dev.** Nothing of OB_01..OB_06 is at the client.
 
+### Step 16: Stage 3 - P2-01 Target credentials out of the code
+- **Finding (dev, values masked)**: Target SEI connector 92 base URL `.../sellers/6802accd.../` with its own key / token;
+  TAR6266P connector 31 `.../sellers/5d949496.../`. Hard-coded token in the code did not match either connector.
+- **Files**: new `eSyncMate.DB/Entities/RouteLookup.cs`, `eSyncMate.Processor/Connections/TargetSellerApi.cs`; changed
+  `SCSCancelOrderRoute.cs`, `ASNShipmentNotificationRoute.cs`; unused methods removed from Knot / Lowes / Macys / Micheal / Walmart
+  ASN classes and SCSASNRoute; RouteTestApp `Program.cs` + `TargetPlusOAuthTest.cs` keys -> `<<SET_IN_PRODUCTION>>`.
+- **Builds**: Processor, RouteWorker, RouteTestApp. **Tests**: 12 new (70 in total, all PASS): no key literal in the Processor
+  source; fake Target server checks path / escaping / method / body / headers; dev: TAR6266PAH resolves to its own seller,
+  MAC0149M and unknown customers to none.
+- **Not done**: no live Target call (by rule). Key rotation is an ops action for the lead.
+
 ## Summary
 (fill at the end)

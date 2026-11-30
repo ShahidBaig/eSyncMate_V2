@@ -33,6 +33,7 @@ MarketplaceTests();
 FeedTableTests();
 FieldMappingTests();
 SettingsAndPriceRuleTests();
+await TargetSellerTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -326,6 +327,108 @@ void SettingsAndPriceRuleTests()
 
     Check("after the rollback: no test settings, prices or procedure copy left",
         Convert.ToInt32(Scalar(null, "SELECT (SELECT COUNT(*) FROM dbo.CustomerSettings WHERE SettingValue IN ('CHANGED-ID', 'NEW-SELLER')) + (SELECT COUNT(*) FROM SCS_ProductPrices WHERE ItemID LIKE 'ZZOB06%') + (SELECT COUNT(*) FROM CustomerProductCatalogPrices WHERE ItemId LIKE 'ZZOB06%') + (SELECT COUNT(*) FROM Temp_SCS_ProductPrices WHERE ItemID LIKE 'ZZOB06%') + CASE WHEN OBJECT_ID('dbo.Sp_ProductPrices_FormerCopy') IS NULL THEN 0 ELSE 1 END + ABS((SELECT COUNT(*) FROM dbo.CustomerSettings WHERE SettingKey = 'amazon.sellerId') - 4)")) == 0);
+}
+
+// ── Task 00011 [P2-01]: Target calls with the customer's own connector, no keys in the code ──
+async Task TargetSellerTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P2-01] Target seller API: the customer's own connector ==");
+
+    // 1. no Target key, seller token or seller id literal left in the Processor source
+    string l_Root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "eSyncMate.Processor"));
+    string[] l_Hits = Directory.GetFiles(l_Root, "*.cs", SearchOption.AllDirectories)
+        .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
+        .Where(f => { string s = File.ReadAllText(f); return s.Contains("64dd4d52") || s.Contains("b6151b11") || s.Contains("sellers/5d949496"); })
+        .Select(Path.GetFileName).ToArray()!;
+
+    Check("no Target key / seller token / fixed seller path in eSyncMate.Processor", l_Hits.Length == 0, string.Join(", ", l_Hits));
+
+    // 2. the requests are built from the connector: base URL with the seller, headers, method, path, body (fake server)
+    const string l_FakeRoot = "http://localhost:5198/";
+    System.Collections.Concurrent.ConcurrentQueue<(string Method, string Path, string ApiKey, string SellerId, string Token, string Body)> l_Calls = new();
+
+    using (HttpListener l_Server = new HttpListener())
+    {
+        l_Server.Prefixes.Add(l_FakeRoot);
+        l_Server.Start();
+
+        Task l_Loop = Task.Run(async () =>
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                HttpListenerContext l_Context = await l_Server.GetContextAsync();
+                using StreamReader l_Reader = new StreamReader(l_Context.Request.InputStream, Encoding.UTF8);
+                string l_Body = await l_Reader.ReadToEndAsync();
+
+                l_Calls.Enqueue((l_Context.Request.HttpMethod, l_Context.Request.Url!.AbsolutePath, l_Context.Request.Headers["x-api-key"] ?? "",
+                                 l_Context.Request.Headers["x-seller-id"] ?? "", l_Context.Request.Headers["x-seller-token"] ?? "", l_Body));
+
+                byte[] l_Bytes = Encoding.UTF8.GetBytes(l_Context.Request.HttpMethod == "GET" ? "{\"id\":\"1\",\"order_lines\":[{\"order_line_number\":\"7\"}]}" : "{\"ok\":true}");
+
+                l_Context.Response.StatusCode = l_Context.Request.HttpMethod == "GET" ? 200 : 201;
+                l_Context.Response.ContentType = "application/json";
+                await l_Context.Response.OutputStream.WriteAsync(l_Bytes);
+                l_Context.Response.Close();
+            }
+        });
+
+        ConnectorDataModel l_Connector = new ConnectorDataModel
+        {
+            ConnectivityType = "Rest",
+            AuthType = "",
+            BaseUrl = l_FakeRoot + "seller_orders/v1/sellers/SELLER-SEI",
+            Method = "GET",
+            BodyFormat = "Json",
+            CustomerID = "TAR6266PAH",
+            Headers = new List<ConnectorHeader>
+            {
+                new ConnectorHeader { Name = "x-api-key", Value = "KEY-SEI" },
+                new ConnectorHeader { Name = "x-seller-id", Value = "SELLER-SEI" },
+                new ConnectorHeader { Name = "x-seller-token", Value = "TOKEN-SEI" }
+            }
+        };
+
+        RestSharp.RestResponse l_Get = await TargetSellerApi.GetOrder(l_Connector, "PO 123/4");
+        RestSharp.RestResponse l_Post = await TargetSellerApi.CreateFulfillments(l_Connector, "PO 123/4", "{\"items\":[1]}");
+
+        await l_Loop;
+        l_Server.Stop();
+
+        var l_All = l_Calls.ToArray();
+
+        Check("GET order: path under the customer's seller, order number escaped",
+            l_All.Length == 2 && l_All[0].Method == "GET" && l_All[0].Path == "/seller_orders/v1/sellers/SELLER-SEI/orders/PO%20123%2F4", l_All.Length > 0 ? l_All[0].Method + " " + l_All[0].Path : "no call");
+        Check("POST fulfillments: path, method and body",
+            l_All.Length == 2 && l_All[1].Method == "POST" && l_All[1].Path == "/seller_orders/v1/sellers/SELLER-SEI/orders/PO%20123%2F4/bulk_fulfillments_create" && l_All[1].Body == "{\"items\":[1]}",
+            l_All.Length > 1 ? l_All[1].Method + " " + l_All[1].Path + " " + l_All[1].Body : "no call");
+        Check("both calls carry the connector's own key, seller id and token", l_All.All(c => c.ApiKey == "KEY-SEI" && c.SellerId == "SELLER-SEI" && c.Token == "TOKEN-SEI"));
+        Check("responses come back (200 / 201)", (int)l_Get.StatusCode == 200 && (int)l_Post.StatusCode == 201, $"{(int)l_Get.StatusCode} / {(int)l_Post.StatusCode}");
+        Check("the original connector is not changed by a call", l_Connector.Url == null && l_Connector.Method == "GET");
+    }
+
+    // 3. dev database: each Target customer gets its own connector and seller account; other customers get none
+    string l_ConnectionString;
+
+    try { l_ConnectionString = Golden.DevConnection(); }
+    catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
+
+    CommonUtils.LoadFromDatabase(l_ConnectionString);   // encryption key of the dev connectors
+
+    ConnectorDataModel? l_Safavieh = TargetSellerApi.GetConnector(l_ConnectionString, "TAR6266P");
+    ConnectorDataModel? l_Sei = TargetSellerApi.GetConnector(l_ConnectionString, "TAR6266PAH");
+
+    string SellerOf(ConnectorDataModel? c) => c?.BaseUrl == null ? "" : c.BaseUrl.Split("/sellers/")[1].Trim('/');
+    string HeaderOf(ConnectorDataModel? c, string name) => c?.Headers?.FirstOrDefault(h => string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase))?.Value ?? "";
+
+    Check("TAR6266P: its Get Orders connector is found", l_Safavieh != null && SellerOf(l_Safavieh).Length > 0);
+    Check("TAR6266PAH: its own connector with ANOTHER seller account than TAR6266P", l_Sei != null && SellerOf(l_Sei).Length > 0 && SellerOf(l_Sei) != SellerOf(l_Safavieh));
+    Check("TAR6266PAH: the seller id header matches its base URL", HeaderOf(l_Sei, "x-seller-id") == SellerOf(l_Sei));
+    Check("TAR6266PAH: its key and token differ from TAR6266P's (the code used TAR6266P's for both)",
+        HeaderOf(l_Sei, "x-api-key").Length > 0 && HeaderOf(l_Sei, "x-seller-token").Length > 0
+        && (HeaderOf(l_Sei, "x-api-key") != HeaderOf(l_Safavieh, "x-api-key") || HeaderOf(l_Sei, "x-seller-token") != HeaderOf(l_Safavieh, "x-seller-token")));
+    Check("a customer without a Target Get Orders route (MAC0149M) gets no connector, so no Target call", TargetSellerApi.GetConnector(l_ConnectionString, "MAC0149M") == null);
+    Check("an unknown customer gets no connector", TargetSellerApi.GetConnector(l_ConnectionString, "NO-SUCH-CUSTOMER") == null);
 }
 
 // ── Task 00011 [P2-03]: Amazon token per customer, marketplace / seller id from the connector ──────────────────

@@ -1478,7 +1478,7 @@ static string UpdateProductlogistics(string ProductID, string Body)
 
     request = new RestRequest($"sellers/5d949496fcd4b70097dfad5e/product_logistics/{ProductID}", Method.Put);
 
-    request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
+    request.AddHeader("x-api-key", "<<SET_IN_PRODUCTION>>");
     request.AddHeader("x-seller-token", "0902d4a0688a4cdeaaee926fc1f70155");
     request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
 
@@ -1505,8 +1505,8 @@ static void UpdateInventory()
 
     request = new RestRequest("sellers/5d949496fcd4b70097dfad5e/products/63eb35bc67c68257765f408f/quantities/mikpz1", Method.Put);
 
-    request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
-    request.AddHeader("x-seller-token", "b6151b11b08e43ac81706a41a0d4ac00");
+    request.AddHeader("x-api-key", "<<SET_IN_PRODUCTION>>");
+    request.AddHeader("x-seller-token", "<<SET_IN_PRODUCTION>>");
     request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
 
     request.AddStringBody("{\r\n    \"quantity\": 10 \r\n}", RestSharp.DataFormat.Json);
@@ -1537,8 +1537,8 @@ static string CreateShipment(string orderNumber, string body)
 
     request = new RestRequest($"sellers/5d949496fcd4b70097dfad5e/orders/{orderNumber}/bulk_fulfillments_create", Method.Post);
 
-    request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
-    request.AddHeader("x-seller-token", "b6151b11b08e43ac81706a41a0d4ac00");
+    request.AddHeader("x-api-key", "<<SET_IN_PRODUCTION>>");
+    request.AddHeader("x-seller-token", "<<SET_IN_PRODUCTION>>");
     request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
 
     request.AddStringBody(body, RestSharp.DataFormat.Json);
@@ -1567,8 +1567,8 @@ static SCSGetOrderResponseModel GetOrdersData(string orderNumber)
 
     request = new RestRequest($"sellers/5d949496fcd4b70097dfad5e/orders/{orderNumber}", Method.Get);
 
-    request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
-    request.AddHeader("x-seller-token", "b6151b11b08e43ac81706a41a0d4ac00");
+    request.AddHeader("x-api-key", "<<SET_IN_PRODUCTION>>");
+    request.AddHeader("x-seller-token", "<<SET_IN_PRODUCTION>>");
     request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
 
     response = client.Execute(request);
@@ -1590,8 +1590,8 @@ static List<ASNResponse> GetASNData(string orderNumber)
 
     request = new RestRequest($"sellers/5d949496fcd4b70097dfad5e/orders/{orderNumber}/fulfillments", Method.Get);
 
-    request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
-    request.AddHeader("x-seller-token", "b6151b11b08e43ac81706a41a0d4ac00");
+    request.AddHeader("x-api-key", "<<SET_IN_PRODUCTION>>");
+    request.AddHeader("x-seller-token", "<<SET_IN_PRODUCTION>>");
     request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
 
     response = client.Execute(request);

@@ -162,3 +162,25 @@ Notes:
 Deployment order at the client (all dry run first, each followed by its verify script):
 `OB_01` -> `OB_02` -> `OB_03` (ASN by marketplace) ; `OB_04` (independent) ; `OB_05` and `OB_06` (need `OB_01`).
 Then the API of this branch. The API also runs when none of them is applied.
+
+## Stage 3 - P2-01 Target credentials (2026-11-30)
+
+- **Confirmed on dev**: TAR6266PAH (Target SEI) has its own seller account; its Get Orders connector carries another seller id,
+  API key and seller token than TAR6266P. The code used TAR6266P's values (and a seller token that is not even the one in
+  TAR6266P's connector) for every customer. So cancellations and the order-screen ASN re-send of Target SEI orders went to
+  the wrong seller.
+- **New**: `eSyncMate.DB/Entities/RouteLookup.cs` (route of a customer by route type; customer of an order) and
+  `eSyncMate.Processor/Connections/TargetSellerApi.cs` (GET order / POST bulk_fulfillments_create through the connector of the
+  customer's Target Get Orders route, type 20; headers or OAuth as the connector says, via `RestConnector`).
+- **Changed**:
+  - `SCSCancelOrderRoute`: Target is read only when a cancelled line has no API line number, with the customer's connector.
+    Before it was called on every successful cancel for EVERY customer (Lowe's, Macy's, ... too). A line that cannot be
+    resolved is logged and skipped instead of failing the whole order.
+  - `ASNShipmentNotificationRoute.ExecuteShipment` (Orders screen, "process order for shipment"): the order's customer and its
+    connector; the order number is quoted in the SQL. A customer without a Target connector gets a clear message.
+  - Removed the never-called copies of `ExecuteShipment / CreateShipment / GetOrdersData / GetASNData` in the Knot, Lowe's,
+    Macy's, Michaels and Walmart ASN classes and in `SCSASNRoute`.
+  - `RouteTestApp`: the key and token replaced by `<<SET_IN_PRODUCTION>>`.
+- **Still needed (ops)**: the Target API key and seller token are in the Git history; rotate them with Target.
+- Not tested against Target itself (that would call the live marketplace). Proof: a fake Target server (path, method, body,
+  headers) and the dev connectors (each Target customer resolves to its own seller).

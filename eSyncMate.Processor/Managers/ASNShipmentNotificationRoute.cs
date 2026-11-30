@@ -418,7 +418,7 @@ namespace eSyncMate.Processor.Managers
 				                MAX(CASE WHEN D.ShippingMethod = 'FEDEX HOME DELIVERY' THEN 'FedExGroundHomeDelivery' WHEN D.ShippingMethod = 'FEDEX GROUND' THEN 'FedExGround' ELSE 'FedExGround' END) ShippingMethod
 			                FROM Orders O WITH (NOLOCK)
 				                INNER JOIN OrderDetail D WITH (NOLOCK) ON O.Id = D.OrderId
-			                WHERE O.OrderNUmber = '{OrderNumber}' AND O.Status IN ('SYNCED', 'SHIPPED') AND ISNULL(D.TrackingNo, '') <> ''
+			                WHERE O.OrderNUmber = '{(OrderNumber ?? string.Empty).Replace("'", "''")}' AND O.Status IN ('SYNCED', 'SHIPPED') AND ISNULL(D.TrackingNo, '') <> ''
 				                AND ISNULL(D.[Status], '') IN ('ASNRVD')
 			                GROUP BY O.Id, O.OrderNumber, O.ExternalId, D.[LineNo], D.TrackingNo, D.ShippedDate";
 
@@ -479,7 +479,21 @@ namespace eSyncMate.Processor.Managers
 
                 l_OrderData.SaveNew();
 
-                string asnResponse = CreateShipment(OrderNumber, Body);
+                // Task 00011 [P2-01]: sent with the order's customer's own Target connector (before: keys of TAR6266P in the code)
+                string l_Customer = RouteLookup.CustomerOfOrder(CommonUtils.ConnectionString, orderId) ?? string.Empty;
+                ConnectorDataModel? l_Target = TargetSellerApi.GetConnector(CommonUtils.ConnectionString, l_Customer);
+
+                if (l_Target == null)
+                {
+                    l_Response.Code = (int)ResponseCodes.Error;
+                    l_Response.Message = $"Customer {l_Customer} has no Target Get Orders route with a Target connector: the shipment cannot be sent.";
+                    return l_Response;
+                }
+
+                RestResponse l_TargetResponse = TargetSellerApi.CreateFulfillments(l_Target, OrderNumber, Body).GetAwaiter().GetResult();
+                string asnResponse = l_TargetResponse.StatusCode == System.Net.HttpStatusCode.Created || l_TargetResponse.StatusCode == System.Net.HttpStatusCode.OK
+                    ? l_TargetResponse.Content ?? string.Empty
+                    : string.Empty;
 
                 l_OrderData = new OrderData();
 
@@ -516,82 +530,6 @@ namespace eSyncMate.Processor.Managers
             }
 
             return l_Response;
-        }
-
-        private static string CreateShipment(string orderNumber, string body)
-        {
-            RestClient client;
-            RestRequest request;
-            RestResponse response;
-            RestClientOptions options = new RestClientOptions("https://api.target.com/seller_orders/v1/")
-            {
-                MaxTimeout = -1,
-            };
-
-            client = new RestClient(options);
-
-            request = new RestRequest($"sellers/5d949496fcd4b70097dfad5e/orders/{UrlValue.Escape(orderNumber)}/bulk_fulfillments_create", Method.Post);
-
-            request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
-            request.AddHeader("x-seller-token", "b6151b11b08e43ac81706a41a0d4ac00");
-            request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
-
-            request.AddStringBody(body, RestSharp.DataFormat.Json);
-
-            response = client.Execute(request);
-
-            if (response.StatusCode == System.Net.HttpStatusCode.Created || response.StatusCode == System.Net.HttpStatusCode.OK)
-            {
-                return response.Content;
-            }
-
-            return "";
-        }
-
-        private static SCSGetOrderResponseModel GetOrdersData(string orderNumber)
-        {
-            RestClient client;
-            RestRequest request;
-            RestResponse response;
-            RestClientOptions options = new RestClientOptions("https://api.target.com/seller_orders/v1")
-            {
-                MaxTimeout = -1,
-            };
-
-            client = new RestClient(options);
-
-            request = new RestRequest($"sellers/5d949496fcd4b70097dfad5e/orders/{UrlValue.Escape(orderNumber)}", Method.Get);
-
-            request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
-            request.AddHeader("x-seller-token", "b6151b11b08e43ac81706a41a0d4ac00");
-            request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
-
-            response = client.Execute(request);
-
-            return JsonConvert.DeserializeObject<SCSGetOrderResponseModel>(response.Content);
-        }
-
-        private static List<ASNResponse> GetASNData(string orderNumber)
-        {
-            RestClient client;
-            RestRequest request;
-            RestResponse response;
-            RestClientOptions options = new RestClientOptions("https://api.target.com/seller_orders/v1")
-            {
-                MaxTimeout = -1,
-            };
-
-            client = new RestClient(options);
-
-            request = new RestRequest($"sellers/5d949496fcd4b70097dfad5e/orders/{UrlValue.Escape(orderNumber)}/fulfillments", Method.Get);
-
-            request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
-            request.AddHeader("x-seller-token", "b6151b11b08e43ac81706a41a0d4ac00");
-            request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
-
-            response = client.Execute(request);
-
-            return JsonConvert.DeserializeObject<List<ASNResponse>>(response.Content);
         }
     }
 }

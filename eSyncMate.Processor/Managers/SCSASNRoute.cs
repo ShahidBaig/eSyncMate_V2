@@ -336,28 +336,5 @@ namespace eSyncMate.Processor.Managers
                 route.SaveLog(LogTypeEnum.Debug, response?.OutPut.Message, sourceResponse.Content, userNo);
             }
         }
-
-        private static SCSGetOrderResponseModel GetOrdersData(string orderNumber)
-        {
-            RestClient client;
-            RestRequest request;
-            RestResponse response;
-            RestClientOptions options = new RestClientOptions("https://api.target.com/seller_orders/v1")
-            {
-                MaxTimeout = -1,
-            };
-
-            client = new RestClient(options);
-
-            request = new RestRequest($"sellers/5d949496fcd4b70097dfad5e/orders/{UrlValue.Escape(orderNumber)}", Method.Get);
-
-            request.AddHeader("x-api-key", "64dd4d52f0e4a4ffa1c25cbdca78d33906cc3af8");
-            request.AddHeader("x-seller-token", "b6151b11b08e43ac81706a41a0d4ac00");
-            request.AddHeader("x-seller-id", "5d949496fcd4b70097dfad5e");
-
-            response = client.Execute(request);
-
-            return JsonConvert.DeserializeObject<SCSGetOrderResponseModel>(response.Content);
-        }
     }
 }
