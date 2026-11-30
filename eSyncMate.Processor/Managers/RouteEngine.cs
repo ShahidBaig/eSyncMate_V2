@@ -66,6 +66,13 @@ namespace eSyncMate.Processor.Managers
         /// </summary>
         public void ExecuteExternal(int routeId)
         {
+            ExecuteExternal(routeId, false);
+        }
+
+        // Task 00011 [P2-04]: testRun = run once although the route is In-Active (developer test run before activation).
+        // The route keeps its Status, schedule and JobID; nothing is scheduled or removed.
+        private void ExecuteExternal(int routeId, bool testRun)
+        {
             Routes route = new Routes();
             string dbLockToken = null;
             var routeLock = new DB.Entities.RouteExecutionLock();
@@ -80,11 +87,14 @@ namespace eSyncMate.Processor.Managers
                     return;
                 }
 
-                if (route.Status.ToUpper() == "IN-ACTIVE")
+                if (route.Status.ToUpper() == "IN-ACTIVE" && !testRun)
                 {
                     this.RemoveRouteJob(route);
                     return;
                 }
+
+                if (testRun)
+                    route.SaveLog(Declarations.LogTypeEnum.RouteInfo, $"TEST RUN of route [{routeId}] (status {route.Status}) - started by a developer, the schedule is not changed.", "", 1);
 
                 // DB-based lock: prevents re-dispatch if Processor restarts while RouteWorker is running
                 routeLock.UseConnection(CommonUtils.ConnectionString);
@@ -230,7 +240,7 @@ namespace eSyncMate.Processor.Managers
                 var processInfo = new ProcessStartInfo
                 {
                     FileName = exePath,
-                    Arguments = $"--routeId {routeId}",
+                    Arguments = testRun ? $"--routeId {routeId} --testRun" : $"--routeId {routeId}",
                     UseShellExecute = false,
                     CreateNoWindow = false,  // Show window for debugging
                     RedirectStandardOutput = true,
@@ -291,6 +301,37 @@ namespace eSyncMate.Processor.Managers
             }
         }
 
+        /// <summary>
+        /// Task 00011 [P2-04]: run a route once although it is In-Active, for a developer testing a new customer before
+        /// activation. Status, schedule and JobID stay as they are. Only for the onboarding API (Developer role).
+        /// </summary>
+        public void ExecuteTestRunWithNotification(int routeId, long notificationId)
+        {
+            try
+            {
+                ExecuteTestRun(routeId);
+                eSyncMate.DB.Entities.Notifications.UpdateNotification(
+                    CommonUtils.ConnectionString, notificationId, "COMPLETED", "Test run completed.");
+            }
+            catch (Exception ex)
+            {
+                eSyncMate.DB.Entities.Notifications.UpdateNotification(
+                    CommonUtils.ConnectionString, notificationId, "FAILED", $"Test run failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>Task 00011 [P2-04]: one run of the route, also when it is In-Active (see ExecuteTestRunWithNotification).</summary>
+        public void ExecuteTestRun(int routeId)
+        {
+            if (UseExternalProcess)
+            {
+                ExecuteExternal(routeId, true);
+                return;
+            }
+
+            ExecuteInProcess(routeId, true);
+        }
+
         public void ExecuteWithNotification(int routeId, long notificationId)
         {
             try
@@ -314,6 +355,11 @@ namespace eSyncMate.Processor.Managers
                 return;
             }
 
+            ExecuteInProcess(routeId, false);
+        }
+
+        private void ExecuteInProcess(int routeId, bool testRun)
+        {
             Routes route = new Routes();
             string dbLockToken = null;
             long execLogId = 0;
@@ -328,11 +374,14 @@ namespace eSyncMate.Processor.Managers
                 {
                     return;
                 }
-                if (route.Status.ToUpper() == "IN-ACTIVE")
+                if (route.Status.ToUpper() == "IN-ACTIVE" && !testRun)
                 {
                     this.RemoveRouteJob(route);
                     return;
                 }
+
+                if (testRun)
+                    route.SaveLog(Declarations.LogTypeEnum.RouteInfo, $"TEST RUN of route [{routeId}] (status {route.Status}) - started by a developer, the schedule is not changed.", "", 1);
 
                 // DB-based lock: cross-process self-lock for all routes
                 routeLock.UseConnection(CommonUtils.ConnectionString);

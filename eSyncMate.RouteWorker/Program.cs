@@ -20,18 +20,24 @@ namespace eSyncMate.RouteWorker
                 description: "The Route ID to execute")
             { IsRequired = true };
 
+            // Task 00011 [P2-04]: --testRun = run once although the route is In-Active (started by RouteEngine.ExecuteTestRun)
+            var testRunOption = new Option<bool>(
+                name: "--testRun",
+                description: "Run the route once even when it is In-Active (developer test run)");
+
             var rootCommand = new RootCommand("eSyncMate Route Worker - Executes routes in isolated process");
             rootCommand.AddOption(routeIdOption);
+            rootCommand.AddOption(testRunOption);
 
-            rootCommand.SetHandler(async (routeId) =>
+            rootCommand.SetHandler(async (routeId, testRun) =>
             {
-                await ExecuteRoute(routeId);
-            }, routeIdOption);
+                await ExecuteRoute(routeId, testRun);
+            }, routeIdOption, testRunOption);
 
             return await rootCommand.InvokeAsync(args);
         }
 
-        static async Task ExecuteRoute(int routeId)
+        static async Task ExecuteRoute(int routeId, bool testRun = false)
         {
             try
             {
@@ -58,7 +64,7 @@ namespace eSyncMate.RouteWorker
                     return;
                 }
 
-                if (route.Status.ToUpper() == "IN-ACTIVE")
+                if (route.Status.ToUpper() == "IN-ACTIVE" && !testRun)
                 {
                     Environment.ExitCode = 0;
                     return;

@@ -200,3 +200,16 @@ Then the API of this branch. The API also runs when none of them is applied.
   (TAR6266PAH = SEI, others = Safavieh). To use it for a new Target brand: add the parameter on the connector in
   Setup > Connectors. No data change is needed for the two existing customers.
 - Remaining customer-id literals in the Processor: only these two documented fallbacks and comments.
+
+## Stage 3 - P2-04 test run of an In-Active route (2026-11-30)
+
+- `RouteEngine.ExecuteTestRun(routeId)` and `ExecuteTestRunWithNotification(routeId, notificationId)`: run a route once although
+  it is In-Active. Both engine paths are covered (in process, and the RouteWorker process with the new argument `--testRun`).
+  The route keeps its Status, schedule and JobID; nothing is scheduled or removed. The run is logged as
+  "TEST RUN of route [id] ... started by a developer".
+- The normal paths are unchanged: `Execute(int)`, `ExecuteExternal(int)` and `ExecuteWithNotification(int, long)` keep their
+  signatures (Hangfire jobs already stored for them still match) and still skip an In-Active route.
+- Not reachable from any screen yet. It is exposed later only through the onboarding API for the Developer role (P4-07 / P4-08).
+  The Flows "Test Run" button is unchanged.
+- Tested on dev with route 115 "System - Stale Lock Cleanup" (In-Active, works in the database only). Note: each test run
+  of the test program cleans stale route locks (older than 60 minutes) on the dev database.

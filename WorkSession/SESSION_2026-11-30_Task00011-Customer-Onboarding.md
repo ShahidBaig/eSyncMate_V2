@@ -238,5 +238,15 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Builds**: Processor, RouteWorker. **Browser**: Orders screen loads on the new build. No re-process / price upload was clicked
   (they call live marketplaces).
 
+### Step 18: Stage 3 - P2-04 test run of an In-Active route
+- **Files**: `eSyncMate.Processor/Managers/RouteEngine.cs` (private `ExecuteExternal(id, testRun)` / `ExecuteInProcess(id, testRun)`,
+  public `ExecuteTestRun`, `ExecuteTestRunWithNotification`), `eSyncMate.RouteWorker/Program.cs` (option `--testRun`).
+- **Tests** (8 new, 90 in total, all PASS) on dev route 115 (Stale Lock Cleanup, In-Active): normal run does not run it; test run
+  in process runs it and logs TEST RUN; Status / JobID / schedule unchanged; lock released (IsActive = 0); RouteWorker without
+  `--testRun` skips, with `--testRun` runs; golden compare unchanged.
+- First test attempt had two wrong checks (the normal path logs a Hangfire "JobStorage not initialized" message from
+  RemoveRouteJob inside the test program; a released lock stays as a row with IsActive = 0). Fixed in the test, not the code.
+- Browser: nothing to show yet (not on a screen until P4/P5). Proof is in the RouteLog rows of route 115.
+
 ## Summary
 (fill at the end)

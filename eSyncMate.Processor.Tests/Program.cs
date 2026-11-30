@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using eSyncMate.Processor.Connections;
 using eSyncMate.Processor.Models;
 using RestSharp;
@@ -35,6 +36,7 @@ FieldMappingTests();
 SettingsAndPriceRuleTests();
 await TargetSellerTests();
 RouteLookupTests();
+TestRunTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -500,6 +502,96 @@ void RouteLookupTests()
     Check($"ASN route type per customer: new lookup = former SQL ({l_Customers.Count} customers)", l_Diff.Count == 0, string.Join(", ", l_Diff));
     Check("a customer id with SQL in it is only a value", eSyncMate.DB.Entities.RouteLookup.Find(l_ConnectionString, "x' OR '1'='1", (int)RouteTypesEnum.SCSGetOrders) == null);
     Check("order 9900009 belongs to WAL4001MPCA (customer of an order)", eSyncMate.DB.Entities.RouteLookup.CustomerOfOrder(l_ConnectionString, 9900009) == "WAL4001MPCA");
+}
+
+// ── Task 00011 [P2-04]: test run of an In-Active route (dev database; route "System - Stale Lock Cleanup" works in the database only) ──
+void TestRunTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P2-04] Test run of an In-Active route ==");
+
+    string l_ConnectionString;
+
+    try { l_ConnectionString = Golden.DevConnection(); }
+    catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
+
+    CommonUtils.ConnectionString = l_ConnectionString;
+    CommonUtils.LoadFromDatabase(l_ConnectionString);
+
+    using System.Data.SqlClient.SqlConnection l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+
+    l_Connection.Open();
+
+    string? Text(string sql)
+    {
+        using System.Data.SqlClient.SqlCommand l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        object? l_Value = l_Command.ExecuteScalar();
+        return l_Value == null || l_Value is DBNull ? null : Convert.ToString(l_Value);
+    }
+
+    string? l_RouteId = Text("SELECT TOP 1 Id FROM Routes WHERE TypeId = 72 AND Status = 'In-Active' ORDER BY Id");
+
+    if (l_RouteId == null)
+    {
+        Console.WriteLine("SKIP  no In-Active route of type 72 (Stale Lock Cleanup) on this database");
+        return;
+    }
+
+    int l_Id = Convert.ToInt32(l_RouteId);
+    string l_Before = Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}")!;
+    int LogCount() => Convert.ToInt32(Text($"SELECT COUNT(*) FROM RouteLog WHERE RouteId = {l_Id}"));
+
+    Microsoft.Extensions.Configuration.IConfiguration l_InProcess = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["RouteEngine:UseExternalProcess"] = "false" }).Build();
+
+    eSyncMate.Processor.Managers.RouteEngine l_Engine = new eSyncMate.Processor.Managers.RouteEngine(l_InProcess);
+
+    // 1. the normal run still skips an In-Active route
+    // (removing the schedule may log that Hangfire is not set up in this test program; the route itself must not run)
+    int RanCount() => Convert.ToInt32(Text($"SELECT COUNT(*) FROM RouteLog WHERE RouteId = {l_Id} AND (Message LIKE '[[]StaleLockCleanup]%' OR Message LIKE 'TEST RUN of route%')"));
+    int l_Ran0 = RanCount();
+    l_Engine.Execute(l_Id);
+    Check("normal run of an In-Active route: the route does not run", RanCount() == l_Ran0);
+    int l_Logs0 = LogCount();
+
+    // 2. the test run runs it once
+    l_Engine.ExecuteTestRun(l_Id);
+    int l_Logs1 = LogCount();
+    string? l_Marker = Text($"SELECT TOP 1 Message FROM RouteLog WHERE RouteId = {l_Id} ORDER BY Id DESC");
+    Check("test run (in process): the route ran and logged", l_Logs1 > l_Logs0, $"{l_Logs1 - l_Logs0} new log rows");
+    Check("test run is marked as TEST RUN in the route log",
+        Convert.ToInt32(Text($"SELECT COUNT(*) FROM RouteLog WHERE RouteId = {l_Id} AND Message LIKE 'TEST RUN of route%' AND Id > (SELECT ISNULL(MAX(Id), 0) - {l_Logs1 - l_Logs0} FROM RouteLog WHERE RouteId = {l_Id})")) == 1);
+    Check("status, JobID and schedule unchanged after the test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before, l_Before);
+    Check("the route lock is released after the test run", Convert.ToInt32(Text($"IF OBJECT_ID('dbo.RouteExecutionLock') IS NULL SELECT 0 ELSE SELECT COUNT(*) FROM RouteExecutionLock WHERE RouteId = {l_Id} AND IsActive = 1")) == 0);
+
+    // 3. RouteWorker (external process) with and without --testRun
+    string l_Worker = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "eSyncMate.RouteWorker", "bin", "Release", "net8.0", "eSyncMate.RouteWorker.exe"));
+
+    if (!File.Exists(l_Worker))
+    {
+        Console.WriteLine("SKIP  RouteWorker build not found: " + l_Worker);
+        return;
+    }
+
+    int RunWorker(string arguments)
+    {
+        using System.Diagnostics.Process l_Process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(l_Worker, arguments)
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(l_Worker)!
+        })!;
+
+        l_Process.StandardOutput.ReadToEnd();
+        l_Process.WaitForExit(120000);
+        return l_Process.ExitCode;
+    }
+
+    int l_Logs2 = LogCount();
+    int l_Exit1 = RunWorker($"--routeId {l_Id}");
+    Check("RouteWorker without --testRun: In-Active route skipped", l_Exit1 == 0 && LogCount() == l_Logs2, $"exit {l_Exit1}");
+
+    int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
+    Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
+    Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
 }
 
 // ── Task 00011 [P2-03]: Amazon token per customer, marketplace / seller id from the connector ──────────────────
