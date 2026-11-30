@@ -14,6 +14,24 @@ eTaskage task #00011. Working branch: `SF-00011` (from `main`).
 - `live/` - client definitions of 9 procedures / view. The repo copies under `eSyncMate.Data/Procedures` and `Views`
   were replaced by these on 2026-11-30 (4 of them are new files).
 
+## Golden baseline (P0-04)
+`eSyncMate.Processor.Tests` has two commands (run from the repo root, dev database only):
+
+    dotnet run -c Release --project eSyncMate.Processor.Tests -- golden capture
+    dotnet run -c Release --project eSyncMate.Processor.Tests -- golden compare
+
+- Mock orders for all 13 customers (every ERP ship method, a partly shipped order, an already sent order, a new order)
+  are inserted inside a transaction, the procedures are called, and the transaction is always rolled back.
+- Captured per customer: `SP_OrdersData` ASN mode (batch and single order), `SP_OrdersData` order mode,
+  `Sp_GetOrderFieldMappings`, and `Sp_GetAmazonSellerId` for the Amazon customers.
+- Baseline files: `eSyncMate.Processor.Tests/Golden/<customer>.json` (taken 2026-11-30 from the client's procedure
+  definitions on dev). Every task marked "golden" in the plan must end with `golden compare` = NO DIFFERENCES, or each
+  difference explained.
+- It refuses to run when `appsettings.json` does not point at the dev database.
+- Stop the local API first: a running `eSyncMate.Processor.exe` locks the build output.
+- Not covered yet: `Sp_SCS_GetProductCatalog` and the upload payload builders (they need inventory mock data; added
+  with the task that changes them).
+
 ## Scripts
 All SQL scripts of this task go in this folder.
 

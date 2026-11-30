@@ -13,7 +13,8 @@ Analyse the lead's two documents and produce one final development plan for revi
 - [x] Development plan published for review
 - [ ] User / lead answer the five decisions
 - [x] Stage 0: P2-03 Amazon token done; P0-00 needs no change (client already has the branches)
-- [ ] Stage 1 (P0 discovery) - next
+- [x] Stage 1: P0-00..P0-04 done (decision sheet waits for the lead's sign-off)
+- [ ] RouteExecutionLog table at the client; then Stage 2 (P1 database clean-up)
 
 ## Progress Log
 
@@ -109,6 +110,24 @@ Analyse the lead's two documents and produce one final development plan for revi
   Target 18 and 32 both live; Knot has no price / cancellation routes; Amazon has four order maps; AMA1006, WAL4001MPCA and
   WKE1000 have no OrderFieldMappings rows; AmazonWarehouseMap only for AMA1005; 187 of 235 connector rows encrypted.
 - **Open**: lead's sign-off on the sheet; compare the four Amazon maps; P0-04 golden baseline (needs a production copy).
+
+### Step 10: eTaskage comment + Stage 1 - P0-04 golden baseline
+- **eTaskage**: progress comment posted on task #00011 (comment id 2875) with the plan link, what is done, the differences
+  from the plan, the findings and the three decisions needed.
+- **User's rule for the baseline**: dev may be refreshed from prod, but dev stays dev; never run anything that hits
+  production; test on dev with mock data.
+- **Files**: `eSyncMate.Processor.Tests/Golden.cs` (new), `Program.cs` (dispatch `golden capture|compare`),
+  `eSyncMate.Processor.Tests/Golden/*.json` (13 baseline files).
+- **How**: mock orders (ids from 99000000) for 13 customers inside a transaction, always rolled back; MOR4778 (not on dev)
+  is inserted as a customer inside the same transaction. Outputs: SP_OrdersData ASN batch / single order B / single order C,
+  order mode, Sp_GetOrderFieldMappings, Sp_GetAmazonSellerId.
+- **Verified**: capture -> compare = NO DIFFERENCES; a changed value in a baseline file is reported as DIFFERENT; after the
+  runs there are 0 mock orders / details / order data / customers on dev; the 14 Amazon token tests still pass.
+- **Issues**: OrderData.Id is an identity on dev (insert without Id, OrderDataId masked in the baseline); Json.NET parsed
+  date-like strings when reading the baseline (fixed with DateParseHandling.None); the running local API locked the build
+  output (stopped it, PID 1884 - the local API is NOT running now).
+- **Seen in the baseline**: single order calls return the whole batch for every customer except WKE1000 (the client's
+  procedure ignores @p_OrderId there); WAL4001MP returns two result sets.
 
 ## Summary
 (fill at the end)
