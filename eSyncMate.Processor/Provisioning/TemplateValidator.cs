@@ -174,6 +174,12 @@ namespace eSyncMate.Processor.Provisioning
             return l_Problems;
         }
 
+        /// <summary>Names of the parameters a command passes by name (EXEC proc @p_A = 1, @p_B = '@TOKEN@' -> @p_A, @p_B).</summary>
+        public static IEnumerable<string> NamedParameters(string? command)
+        {
+            return Regex.Matches(command ?? string.Empty, @"(?<![A-Za-z0-9_'])(@[A-Za-z_][A-Za-z0-9_]*)\s*=").Select(m => m.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase);
+        }
+
         /// <summary>The stored procedure a connector command runs (EXEC name ...), or null.</summary>
         public static string? ProcedureOf(string? command)
         {
@@ -218,7 +224,15 @@ namespace eSyncMate.Processor.Provisioning
                     string? l_Procedure = ProcedureOf((string?)l_Connector.Data["Command"]);
 
                     if (l_Procedure != null && !Exists("SELECT 1 FROM sys.objects WHERE type = 'P' AND name = @v", l_Procedure))
+                    {
                         problem($"connector \"{l_Connector.Id}\": procedure {l_Procedure} does not exist");
+                        continue;
+                    }
+
+                    // EXEC proc @p_Name = value: every named parameter must be a parameter of the procedure
+                    foreach (string l_Parameter in NamedParameters((string?)l_Connector.Data["Command"]))
+                        if (!Exists("SELECT 1 FROM sys.parameters WHERE object_id = OBJECT_ID('dbo.' + PARSENAME(REPLACE(@v, '|', '.'), 2)) AND name = PARSENAME(REPLACE(@v, '|', '.'), 1)", l_Procedure + "|" + l_Parameter))
+                            problem($"connector \"{l_Connector.Id}\": procedure {l_Procedure} has no parameter {l_Parameter}");
                 }
             }
             catch (SqlException ex)
@@ -238,7 +252,10 @@ namespace eSyncMate.Processor.Provisioning
             }
 
             foreach (TemplateRoute l_Route in template.Routes)
+            {
                 yield return ($"route \"{l_Route.Id}\" name", l_Route.Name);
+                yield return ($"route \"{l_Route.Id}\" schedule", string.Join(" ", l_Route.Schedule.ExecutionTime, l_Route.Schedule.WeekDays, l_Route.Schedule.OnDay));
+            }
 
             foreach (TemplateFlow l_Flow in template.Flows)
             {

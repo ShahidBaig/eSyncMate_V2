@@ -1,4 +1,5 @@
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System.Collections.Concurrent;
 
 namespace eSyncMate.Processor.Provisioning
@@ -101,6 +102,18 @@ namespace eSyncMate.Processor.Provisioning
 
                 foreach (var l_Setting in l_Included.CustomerSettings)
                     l_Result.CustomerSettings.TryAdd(l_Setting.Key, l_Setting.Value);
+            }
+
+            foreach (var l_Override in template.RouteOverrides)
+            {
+                int l_Index = l_Result.Routes.FindIndex(r => r.Id.Equals(l_Override.Key, StringComparison.OrdinalIgnoreCase));
+
+                if (l_Index < 0)
+                    throw new InvalidDataException($"Template \"{template.Key}\": routeOverrides names route \"{l_Override.Key}\", which is not a route of the template or its blocks.");
+
+                JObject l_Route = JObject.FromObject(l_Result.Routes[l_Index]);
+                l_Route.Merge(l_Override.Value, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Replace, MergeNullValueHandling = MergeNullValueHandling.Merge });
+                l_Result.Routes[l_Index] = l_Route.ToObject<TemplateRoute>(JsonSerializer.Create(new JsonSerializerSettings { MissingMemberHandling = MissingMemberHandling.Error }))!;
             }
 
             return l_Result;

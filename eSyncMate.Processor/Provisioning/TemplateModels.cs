@@ -40,6 +40,12 @@ namespace eSyncMate.Processor.Provisioning
         [JsonProperty("flows")] public List<TemplateFlow> Flows { get; set; } = new();
         [JsonProperty("probes")] public List<TemplateProbe> Probes { get; set; } = new();
 
+        /// <summary>
+        /// Task 00011 [P3-03]: changes to routes that come from an included block, by route id - only the properties given
+        /// (e.g. { "placeOrder": { "map": { "name": "Knot Order Transformation" } } }). Arrays are replaced, null removes a value.
+        /// </summary>
+        [JsonProperty("routeOverrides")] public Dictionary<string, JObject> RouteOverrides { get; set; } = new();
+
         [JsonProperty("options")] public JObject Options { get; set; } = new();
 
         /// <summary>File the template was read from (not part of the JSON).</summary>

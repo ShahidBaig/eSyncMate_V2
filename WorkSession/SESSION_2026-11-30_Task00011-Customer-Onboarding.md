@@ -283,5 +283,12 @@ Analyse the lead's two documents and produce one final development plan for revi
 - Deleted the drafts; fixed extractor + validator (no case, secret-like names, placeholders inside URLs, SPARS by AuthType,
   Realm not secret); tests extended to both Target customers. 147 PASS, golden unchanged. All drafts regenerated.
 
+### Step 23: Stage 4 - P3-03 erp-common block
+- **Files**: new `eSyncMate.Processor/Provisioning/Templates/erp-common.json`; `TemplateModels.cs` (`routeOverrides`),
+  `TemplateLoader.cs` (applies them), `TemplateValidator.cs` (named procedure parameters, schedule placeholders); 14 tests.
+- **How**: compared the SPARS routes in the drafts of all 11 customers (script in the scratchpad); 5 routes in the block,
+  newest form (WKE1000) where they differ; full feed time as a field; ASN schedule / order map per template via overrides.
+- **Result**: 161 checks PASS, golden unchanged, RouteWorker builds.
+
 ## Summary
 (fill at the end)

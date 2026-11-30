@@ -58,6 +58,7 @@ TestRunTests();
 SmallFixTests();
 TemplateTests();
 ExtractorTests();
+ErpCommonTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -613,6 +614,80 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P3-03]: the erp-common block (shipped file; database checks read only on dev) ──
+void ErpCommonTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P3-03] erp-common block and routeOverrides ==");
+
+    string l_Shipped = Path.Combine(AppContext.BaseDirectory, "Provisioning", "Templates");
+    Check("erp-common.json is copied next to the application", File.Exists(Path.Combine(l_Shipped, "erp-common.json")), l_Shipped);
+
+    eSyncMate.Processor.Provisioning.TemplateLoader.Reload();
+    var l_Block = eSyncMate.Processor.Provisioning.TemplateLoader.Get("erp-common");
+    Check("the default folder serves erp-common as a block, not as a marketplace", l_Block != null && l_Block.IsBlock && !eSyncMate.Processor.Provisioning.TemplateLoader.Marketplaces().Any(t => t.Key == "erp-common"));
+    if (l_Block == null) return;
+
+    string l_ConnectionString = Golden.DevConnection();
+    var l_Problems = eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Block, l_ConnectionString);
+    Check("erp-common passes the validator (file + dev database: route types, procedures, named parameters)", l_Problems.Count == 0, string.Join(" | ", l_Problems));
+    Check("erp-common has the 5 SPARS routes", l_Block.Routes.Select(r => r.RouteType).OrderBy(x => x).SequenceEqual(new[] { "SCSASN", "SCSCancelOrder", "SCSDifferentialInventoryFeed", "SCSFullInventoryFeed", "SCSPlaceOrder" }));
+    Check("every erp-common connector is copied from the platform (no keys in the block)", l_Block.Connectors.All(c => c.CopyFrom == "platform.spars" || c.CopyFrom == "platform.db"));
+    Check("the order command keeps the runtime tokens the routes replace (@DATATYPE@ @ORDERSTATUS@ @ORDERDATASTATUS@)",
+        new[] { "@DATATYPE@", "@ORDERSTATUS@", "@ORDERDATASTATUS@" }.All(x => ((string?)l_Block.Connectors.Single(c => c.Id == "dbGetOrders").Data["Command"] ?? "").Contains(x)));
+
+    Check("NamedParameters reads @p_ names, not the @TOKEN@ values", eSyncMate.Processor.Provisioning.TemplateValidator.NamedParameters("EXEC P @p_CustomerID = '@CUSTOMERID@', @p_BatchID = @BATCHID@").SequenceEqual(new[] { "@p_CustomerID", "@p_BatchID" }));
+
+    // a template that includes the block and overrides two routes
+    string l_Folder = Path.Combine(Path.GetTempPath(), "esm-erpcommon-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(l_Folder);
+    try
+    {
+        File.Copy(Path.Combine(l_Shipped, "erp-common.json"), Path.Combine(l_Folder, "erp-common.json"));
+        File.WriteAllText(Path.Combine(l_Folder, "demo.json"), @"{
+  ""key"": ""demo"", ""version"": ""1.0.0"", ""marketplaceCode"": ""KNOT"", ""displayName"": ""Demo"", ""include"": [ ""erp-common"" ],
+  ""routeOverrides"": {
+    ""placeOrder"": { ""map"": { ""name"": ""Knot Order Transformation"" } },
+    ""fetchAsn"": { ""schedule"": { ""frequency"": ""Hourly"", ""repeat"": 3 } }
+  },
+  ""flows"": [
+    { ""id"": ""inv"", ""title"": ""{{marketplaceLabel}} - Inventory Sync"", ""routes"": [ ""fullInventory"", ""differentialInventory"" ] },
+    { ""id"": ""ord"", ""title"": ""{{marketplaceLabel}} - Order Processing"", ""routes"": [ ""placeOrder"" ] },
+    { ""id"": ""asn"", ""title"": ""{{marketplaceLabel}} - Shipment & ASN"", ""routes"": [ ""fetchAsn"" ] },
+    { ""id"": ""cxl"", ""title"": ""{{marketplaceLabel}} - Cancellation Processing"", ""routes"": [ ""fetchCancellations"" ] }
+  ]
+}");
+        var l_Demo = eSyncMate.Processor.Provisioning.TemplateLoader.Get("demo", l_Folder)!;
+        Check("routeOverrides: placeOrder gets the marketplace's order map", l_Demo.Routes.Single(r => r.Id == "placeOrder").Map?.Name == "Knot Order Transformation");
+        Check("routeOverrides: fetchAsn gets its own schedule, the rest of the route is kept", l_Demo.Routes.Single(r => r.Id == "fetchAsn").Schedule.Frequency == "Hourly"
+            && l_Demo.Routes.Single(r => r.Id == "fetchAsn").Schedule.Repeat == 3 && l_Demo.Routes.Single(r => r.Id == "fetchAsn").Destination.Connector == "sparsGetAsn");
+        Check("the block itself is not changed by the overrides", eSyncMate.Processor.Provisioning.TemplateLoader.Get("erp-common", l_Folder)!.Routes.Single(r => r.Id == "fetchAsn").Schedule.Frequency == "Minutely");
+        l_Problems = eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Demo, l_ConnectionString);
+        Check("a template made of the block alone passes the validator against dev", l_Problems.Count == 0, string.Join(" | ", l_Problems));
+
+        File.WriteAllText(Path.Combine(l_Folder, "demo.json"), @"{ ""key"": ""demo"", ""include"": [ ""erp-common"" ], ""routeOverrides"": { ""nope"": { ""group"": ""x"" } } }");
+        eSyncMate.Processor.Provisioning.TemplateLoader.Reload(l_Folder);
+        string l_Error = "no error";
+        try { eSyncMate.Processor.Provisioning.TemplateLoader.LoadAll(l_Folder); } catch (InvalidDataException ex) { l_Error = ex.Message; }
+        Check("routeOverrides for an unknown route is refused", l_Error.Contains("\"nope\""), l_Error);
+
+        File.WriteAllText(Path.Combine(l_Folder, "demo.json"), @"{ ""key"": ""demo"", ""include"": [ ""erp-common"" ], ""routeOverrides"": { ""placeOrder"": { ""shedule"": {} } } }");
+        eSyncMate.Processor.Provisioning.TemplateLoader.Reload(l_Folder);
+        l_Error = "no error";
+        try { eSyncMate.Processor.Provisioning.TemplateLoader.LoadAll(l_Folder); } catch (Exception ex) { l_Error = ex.Message; }
+        Check("a misspelt property in routeOverrides is refused", l_Error.Contains("shedule"), l_Error);
+
+        // a wrong parameter name in a command is found against the database
+        var l_Wrong = Newtonsoft.Json.JsonConvert.DeserializeObject<eSyncMate.Processor.Provisioning.MarketplaceTemplate>(Newtonsoft.Json.JsonConvert.SerializeObject(l_Block))!;
+        l_Wrong.Connectors.Single(c => c.Id == "dbCreateAsns").Data["Command"] = "EXEC SP_GETSCSASN @p_Customer = '@CUSTOMERID@'";
+        Check("a parameter the procedure does not have is refused", string.Join(" | ", eSyncMate.Processor.Provisioning.TemplateValidator.Validate(l_Wrong, l_ConnectionString)).Contains("has no parameter @p_Customer"));
+    }
+    finally
+    {
+        try { Directory.Delete(l_Folder, true); } catch (IOException) { }
+    }
 }
 
 // ── Task 00011 [P3-02]: draft a template from an existing customer (dev database, read only, nothing written) ──

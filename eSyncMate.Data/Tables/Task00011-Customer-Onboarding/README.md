@@ -291,3 +291,36 @@ machine against dev:
 - These dev Target values are copies of the client's (dev was refreshed from production). They appeared only in this
   developer session; they are part of the Target key rotation already open for the lead.
 
+## Stage 4 - P3-03 erp-common block (2026-11-30)
+
+`eSyncMate.Processor/Provisioning/Templates/erp-common.json` - the SPARS side every marketplace shares, built by comparing the
+drafts of all 11 customers on dev:
+
+| Route id | Route type | Direction | Schedule (default) | In use at |
+|---|---|---|---|---|
+| fullInventory | SCSFullInventoryFeed | SPARS -> eSyncMate | Daily at `{{erpFullFeedTime}}` (field, default 06:00) | 11 of 11 |
+| differentialInventory | SCSDifferentialInventoryFeed | SPARS -> eSyncMate | every 15 min | 11 of 11 |
+| placeOrder | SCSPlaceOrder | eSyncMate -> SPARS | every 5 min (order map set by the template) | 11 of 11 |
+| fetchAsn | SCSASN | eSyncMate -> SPARS | every 20 min | 11 of 11 |
+| fetchCancellations | SCSCancelOrder (optional) | eSyncMate -> SPARS | every 30 min | 5 of 11 |
+
+Choices where the customers differ (the newest form, WKE1000, live since 2026-11-25, is used):
+
+- Procedure calls with named parameters (`EXEC SP_InsertSCSInventoryFeed @p_CustomerID = '@CUSTOMERID@', @p_BatchID = @BATCHID@`);
+  9 older customers pass them by position - same procedures, same result. The validator now checks that every named
+  parameter exists on the procedure.
+- `SP_OrdersData` gets the customer id written in at creation (`'{{erpCustomerId}}'`): SCSPlaceOrderRoute does not replace
+  `@CUSTOMERID@` in the command; the tokens it and the ASN routes replace (`@DATATYPE@`, `@ORDERSTATUS@`, `@ORDERDATASTATUS@`) stay.
+- SPARS connectors: type SPARS, Method GET for the feeds (AMA1006 on dev uses POST for the full feed - an outlier).
+  All connectors are `copyFrom` the platform: no URL or key in the block.
+- Full feed time is a field, because each customer has its own time today (05:10 .. 06:45) so the feeds do not run together.
+- Groups: Inventory / Orders / ASNs (majority). ASN schedule differs today (every 3 hours for Macy's, Target, Walmart;
+  20-25 min for the others): a template changes it with `routeOverrides`.
+- Not in the block: `WalmartSendCancellationsToERP` (Shopify only) and the Target product routes - marketplace templates.
+
+New in the loader: `routeOverrides` - a template changes properties of a block route by id (only what it gives; arrays replaced,
+misspelt property or unknown route refused), e.g. `"placeOrder": { "map": { "name": "Knot Order Transformation" } }`.
+Flows are not in the block: each marketplace template puts the block routes in its own flows.
+
+Tests: 14 (161 in total, all PASS); golden unchanged. The block is copied to the Processor output (`Provisioning/Templates`).
+

@@ -1,0 +1,81 @@
+{
+  "key": "erp-common",
+  "isBlock": true,
+  "description": "Task 00011 [P3-03]: the SPARS (ERP) side every marketplace shares - inventory from SPARS, orders and cancellations to SPARS, ASNs from SPARS. Built from the drafts of all 11 customers on dev (2026-11-30); the newest form (WKE1000, live since 2026-11-25) is used where they differ. A marketplace template includes this block and adds its own routes and flows; routeOverrides change a detail of a route here (order map, schedule).",
+
+  "fields": [
+    { "key": "erpFullFeedTime", "label": "Time of the daily full inventory feed (HH:mm)", "type": "text", "required": true, "default": "06:00",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "help": "Give each customer its own time so the full feeds do not run together. In use on 2026-11-30: 05:10, 05:20, 05:35, 05:55, 06:05, 06:15, 06:25, 06:35, 06:45." }
+  ],
+
+  "connectors": [
+    { "id": "sparsFullInventory", "name": "{{marketplaceLabel}} - SPARS Full Inventory Feed", "connectorType": "SPARS", "copyFrom": "platform.spars", "module": "inventory",
+      "data": { "ConnectivityType": "Rest", "Url": "full-inventory-feed", "Method": "GET", "BodyFormat": "Json", "CustomerID": "{{erpCustomerId}}",
+                "KeyFieldName": "", "DataFieldName": "", "JsonDataCollectionName": "" } },
+
+    { "id": "sparsDifferentialInventory", "name": "{{marketplaceLabel}} - SPARS Differential Inventory Feed", "connectorType": "SPARS", "copyFrom": "platform.spars", "module": "inventory",
+      "data": { "ConnectivityType": "Rest", "Url": "differential-inventory-feed", "Method": "GET", "BodyFormat": "Json", "CustomerID": "{{erpCustomerId}}",
+                "KeyFieldName": "", "DataFieldName": "", "JsonDataCollectionName": "" } },
+
+    { "id": "dbInventoryFeed", "name": "{{marketplaceLabel}} - eSyncMate Inventory feed", "connectorType": "eSyncMate", "copyFrom": "platform.db", "module": "inventory",
+      "data": { "ConnectivityType": "SqlServer", "CommandType": "SP", "Command": "EXEC SP_InsertSCSInventoryFeed @p_CustomerID = '@CUSTOMERID@', @p_BatchID = @BATCHID@",
+                "CustomerID": "{{erpCustomerId}}", "KeyFieldName": "", "DataFieldName": "", "JsonDataCollectionName": "" } },
+
+    { "id": "dbGetOrders", "name": "{{marketplaceLabel}} - eSyncMate Get Orders", "connectorType": "eSyncMate", "copyFrom": "platform.db", "module": "orders",
+      "data": { "ConnectivityType": "SqlServer", "CommandType": "SP",
+                "Command": "EXEC SP_OrdersData @p_CustomerID = '{{erpCustomerId}}', @p_DataType = '@DATATYPE@', @p_OrderStatus = '@ORDERSTATUS@', @p_OrderDataStatus = '@ORDERDATASTATUS@'",
+                "CustomerID": "{{erpCustomerId}}", "KeyFieldName": "", "DataFieldName": "", "JsonDataCollectionName": "" } },
+
+    { "id": "sparsCreateOrders", "name": "{{marketplaceLabel}} - SPARS Create Orders", "connectorType": "SPARS", "copyFrom": "platform.spars", "module": "orders",
+      "data": { "ConnectivityType": "Rest", "Url": "Place_Order", "Method": "POST", "BodyFormat": "Json", "CustomerID": "{{erpCustomerId}}",
+                "KeyFieldName": "", "DataFieldName": "", "JsonDataCollectionName": "" } },
+
+    { "id": "dbCreateAsns", "name": "{{marketplaceLabel}} - eSyncMate Create ASNs", "connectorType": "eSyncMate", "copyFrom": "platform.db", "module": "asn",
+      "data": { "ConnectivityType": "SqlServer", "CommandType": "SP", "Command": "EXEC SP_GETSCSASN @p_CustomerID = '@CUSTOMERID@'",
+                "CustomerID": "{{erpCustomerId}}", "KeyFieldName": "", "DataFieldName": "", "JsonDataCollectionName": "" } },
+
+    { "id": "sparsGetAsn", "name": "{{marketplaceLabel}} - SPARS Get ASN", "connectorType": "SPARS", "copyFrom": "platform.spars", "module": "asn",
+      "data": { "ConnectivityType": "Rest", "Url": "Get_TrackingInfo", "Method": "POST", "BodyFormat": "Json", "CustomerID": "{{erpCustomerId}}",
+                "KeyFieldName": "", "DataFieldName": "", "JsonDataCollectionName": "" } },
+
+    { "id": "dbCreateCancelOrder", "name": "{{marketplaceLabel}} - eSyncMate Create CancelOrder", "connectorType": "eSyncMate", "copyFrom": "platform.db", "module": "cancellations",
+      "data": { "ConnectivityType": "SqlServer", "CommandType": "SP", "Command": "EXEC SP_GETSCSOrder @p_CustomerID = '@CUSTOMERID@'",
+                "CustomerID": "{{erpCustomerId}}", "KeyFieldName": "", "DataFieldName": "", "JsonDataCollectionName": "" } },
+
+    { "id": "sparsGetCancelOrder", "name": "{{marketplaceLabel}} - SPARS Get Cancel Order", "connectorType": "SPARS", "copyFrom": "platform.spars", "module": "cancellations",
+      "data": { "ConnectivityType": "Rest", "Url": "Get_OrderInfo", "Method": "POST", "BodyFormat": "Json", "CustomerID": "{{erpCustomerId}}",
+                "KeyFieldName": "", "DataFieldName": "", "JsonDataCollectionName": "" } }
+  ],
+
+  "routes": [
+    { "id": "fullInventory", "name": "{{marketplaceLabel}} - Fetch Full Inventory from ERP", "routeType": "SCSFullInventoryFeed",
+      "source": { "party": "SPARS", "connector": "sparsFullInventory" }, "destination": { "party": "eSyncMate", "connector": "dbInventoryFeed" },
+      "partnerGroup": "customer-SPARS", "group": "Inventory", "module": "inventory",
+      "schedule": { "frequency": "Daily", "executionTime": "{{erpFullFeedTime}}" } },
+
+    { "id": "differentialInventory", "name": "{{marketplaceLabel}} - Fetch Differential Inventory from ERP", "routeType": "SCSDifferentialInventoryFeed",
+      "source": { "party": "SPARS", "connector": "sparsDifferentialInventory" }, "destination": { "party": "eSyncMate", "connector": "dbInventoryFeed" },
+      "partnerGroup": "customer-SPARS", "group": "Inventory", "module": "inventory",
+      "schedule": { "frequency": "Minutely", "repeat": 15 } },
+
+    { "id": "placeOrder", "name": "{{marketplaceLabel}} - Place Orders in ERP", "routeType": "SCSPlaceOrder",
+      "source": { "party": "eSyncMate", "connector": "dbGetOrders" }, "destination": { "party": "SPARS", "connector": "sparsCreateOrders" },
+      "partnerGroup": "customer-SPARS", "group": "Orders", "module": "orders",
+      "schedule": { "frequency": "Minutely", "repeat": 5 } },
+
+    { "id": "fetchAsn", "name": "{{marketplaceLabel}} - Fetch ASN from ERP", "routeType": "SCSASN",
+      "source": { "party": "eSyncMate", "connector": "dbCreateAsns" }, "destination": { "party": "SPARS", "connector": "sparsGetAsn" },
+      "partnerGroup": "customer-SPARS", "group": "ASNs", "module": "asn",
+      "schedule": { "frequency": "Minutely", "repeat": 20 } },
+
+    { "id": "fetchCancellations", "name": "{{marketplaceLabel}} - Fetch Cancellations from ERP", "routeType": "SCSCancelOrder",
+      "source": { "party": "eSyncMate", "connector": "dbCreateCancelOrder" }, "destination": { "party": "SPARS", "connector": "sparsGetCancelOrder" },
+      "partnerGroup": "customer-SPARS", "group": "Orders", "module": "cancellations", "optional": true,
+      "schedule": { "frequency": "Minutely", "repeat": 30 } }
+  ],
+
+  "probes": [
+    { "connector": "sparsFullInventory", "kind": "sparsInventory" }
+  ]
+}
