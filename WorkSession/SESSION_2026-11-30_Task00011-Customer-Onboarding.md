@@ -299,5 +299,11 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Check**: every client-Active route of the 8 reference customers is a required route of its template.
 - **Result**: 194 checks PASS, golden unchanged.
 
+### Step 25: Stage 5 - P4-01 provisioning registry
+- **Files**: `OB_08_Provisioning_Registry.sql` + `_Verify` + `_Revert` (task folder), `eSyncMate.Processor/Provisioning/ProvisioningRegistry.cs`, 8 tests.
+- **Dev DB**: OB_08 applied (tables empty). Script tested: dry run, apply, verify ALL OK, re-run skips, revert, apply again,
+  revert refuses while a row exists.
+- **Result**: 202 checks PASS, golden unchanged.
+
 ## Summary
 (fill at the end)

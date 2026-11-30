@@ -60,6 +60,7 @@ TemplateTests();
 ExtractorTests();
 ErpCommonTests();
 MarketplaceTemplateTests();
+RegistryTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -615,6 +616,75 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P4-01]: provisioning registry (dev database; customer rows in a rolled-back transaction, test runs deleted) ──
+void RegistryTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P4-01] Provisioning registry ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    var l_Registry = new eSyncMate.Processor.Provisioning.ProvisioningRegistry(l_ConnectionString);
+
+    Check("OB_08 is applied on dev (three registry tables)", l_Registry.IsInstalled());
+    if (!l_Registry.IsInstalled()) return;
+
+    const string l_Erp = "ZZREGTEST";
+
+    using (var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString))
+    {
+        l_Connection.Open();
+        using var l_Transaction = l_Connection.BeginTransaction();
+
+        var l_Customer = new eSyncMate.Processor.Provisioning.ProvisionedCustomer { ERPCustomerID = l_Erp, TemplateKey = "knot", TemplateVersion = "1.0.0", Prefix = "ZZ Test", MarketplaceLabel = "ZZ Knot" };
+        int l_Id = l_Registry.SaveCustomer(l_Customer, 1, l_Connection, l_Transaction);
+        int l_Again = l_Registry.SaveCustomer(new eSyncMate.Processor.Provisioning.ProvisionedCustomer { ERPCustomerID = l_Erp, TemplateKey = "knot", TemplateVersion = "1.1.0" }, 1, l_Connection, l_Transaction);
+        var l_Read = l_Registry.GetCustomer(l_Erp, l_Connection, l_Transaction);
+        Check("SaveCustomer inserts once, a second save updates the same row", l_Id > 0 && l_Again == l_Id && l_Read?.TemplateVersion == "1.1.0");
+
+        l_Registry.SaveObject(new eSyncMate.Processor.Provisioning.ProvisionedObject { ProvisionedCustomerId = l_Id, ItemKey = "route.getOrders", ObjectType = "Route", ObjectTable = "Routes", ObjectId = 999001, TemplateVersion = "1.0.0", ContentHash = "a" }, l_Connection, l_Transaction);
+        l_Registry.SaveObject(new eSyncMate.Processor.Provisioning.ProvisionedObject { ProvisionedCustomerId = l_Id, ItemKey = "route.getOrders", ObjectType = "Route", ObjectTable = "Routes", ObjectId = 999001, TemplateVersion = "1.1.0", ContentHash = "b" }, l_Connection, l_Transaction);
+        l_Registry.SaveObject(new eSyncMate.Processor.Provisioning.ProvisionedObject { ProvisionedCustomerId = l_Id, ItemKey = "connector.mirakl", ObjectType = "Connector", ObjectTable = "Connectors", ObjectId = 999002, TemplateVersion = "1.0.0", Origin = "Adopted" }, l_Connection, l_Transaction);
+        var l_Objects = l_Registry.GetObjects(l_Id, l_Connection, l_Transaction);
+        Check("SaveObject: one row per item key, a second save updates it (version, hash)", l_Objects.Count == 2
+            && l_Objects.Single(o => o.ItemKey == "route.getOrders").ContentHash == "b" && l_Objects.Single(o => o.ItemKey == "route.getOrders").TemplateVersion == "1.1.0");
+        Check("GetOwner finds the customer entry that owns a real row", l_Registry.GetOwner("Connectors", 999002, l_Connection, l_Transaction)?.ProvisionedCustomerId == l_Id
+            && l_Registry.GetOwner("Connectors", 999003, l_Connection, l_Transaction) == null);
+
+        bool l_ModeRefused = false;
+        try { l_Registry.SaveCustomer(new eSyncMate.Processor.Provisioning.ProvisionedCustomer { ERPCustomerID = "ZZREGTEST2", TemplateKey = "knot", TemplateVersion = "1.0.0", Mode = "Other" }, 1, l_Connection, l_Transaction); }
+        catch (System.Data.SqlClient.SqlException) { l_ModeRefused = true; }
+        Check("the database refuses an unknown mode (only Provisioned / Adopted)", l_ModeRefused);
+
+        // the failed statement above doomed nothing (no XACT_ABORT), but roll back everything anyway
+        l_Transaction.Rollback();
+    }
+
+    Check("after the rollback nothing of the test customer is left", l_Registry.GetCustomer(l_Erp) == null);
+
+    // the run log is written on its own connection and survives a rollback of the apply
+    int l_Run = l_Registry.StartRun(l_Erp, "Plan", "knot", "1.0.0", 1);
+    l_Registry.FinishRun(l_Run, eSyncMate.Processor.Provisioning.ProvisioningRegistry.RunSuccess, new string('x', 1500), "{\"plan\":1}");
+    string l_Result = "", l_SummaryLength = "";
+    using (var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString))
+    using (var l_Command = new System.Data.SqlClient.SqlCommand("SELECT Result, LEN(Summary), FinishedDate FROM dbo.ProvisioningRuns WHERE Id = @id; DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp;", l_Connection))
+    {
+        l_Command.Parameters.AddWithValue("@id", l_Run);
+        l_Command.Parameters.AddWithValue("@erp", l_Erp);
+        l_Connection.Open();
+        using var l_Reader = l_Command.ExecuteReader();
+        if (l_Reader.Read()) { l_Result = l_Reader.GetString(0); l_SummaryLength = Convert.ToString(l_Reader[1]) ?? ""; }
+    }
+    Check("StartRun / FinishRun write the run log (summary cut to 1000)", l_Result == "Success" && l_SummaryLength == "1000", $"{l_Result} / {l_SummaryLength}");
+
+    // hash: same content in another order = same hash; another value = another hash
+    var l_A = Newtonsoft.Json.Linq.JObject.Parse(@"{ ""b"": 1, ""a"": { ""y"": [1, 2], ""x"": ""t"" } }");
+    var l_B = Newtonsoft.Json.Linq.JObject.Parse(@"{ ""a"": { ""x"": ""t"", ""y"": [1, 2] }, ""b"": 1 }");
+    var l_C = Newtonsoft.Json.Linq.JObject.Parse(@"{ ""a"": { ""x"": ""t"", ""y"": [2, 1] }, ""b"": 1 }");
+    Check("Hash ignores property order, not array order or values", eSyncMate.Processor.Provisioning.ProvisioningRegistry.Hash(l_A) == eSyncMate.Processor.Provisioning.ProvisioningRegistry.Hash(l_B)
+        && eSyncMate.Processor.Provisioning.ProvisioningRegistry.Hash(l_A) != eSyncMate.Processor.Provisioning.ProvisioningRegistry.Hash(l_C)
+        && eSyncMate.Processor.Provisioning.ProvisioningRegistry.Hash(l_A).Length == 64);
 }
 
 // ── Task 00011 [P3-04..11]: the eight marketplace templates (shipped files; database checks read only on dev) ──

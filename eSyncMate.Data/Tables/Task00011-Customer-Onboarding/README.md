@@ -50,6 +50,7 @@ All SQL scripts of this task go in this folder.
 | `OB_05_OrderFieldMappings.sql` (+ `_Verify`, `_Revert`) | P1-04 | `OrderFieldMappings.MarketplaceCode`, `CustomerID` may be NULL (= marketplace row), 21 marketplace rows, `fn_OrderFieldMappingsFor`, `Sp_GetOrderFieldMappings` through it. Customers with own rows are unchanged. **Intended change: a customer without own rows gets its marketplace's rows** (at the client: AMA1006 and WAL4001MPCA; WKE1000 stays without, Shopify has no rows). | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01. The API works with and without it. |
 | `OB_06_CustomerSettings_PriceRule.sql` (+ `_Verify`, `_Revert`) | P1-05 | Table `CustomerSettings` with the four Amazon seller ids (`amazon.sellerId`); `Sp_GetAmazonSellerId` reads it first (literals stay as fallback). `Sp_ProductPrices`: auto-approve by `Marketplaces.AutoApprovePrices` (MACYS, LOWES, MICHAELS, KNOT) in place of the list of four customer ids. Stops when a customer would change. | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01. |
 | `OB_07_AmazonWarehouseMap_Default.sql` (+ `_Revert`) | P2-05 | Drops the default `'AMA1005'` of `AmazonWarehouseMap.CustomerID` (a row must name its customer). No row changed. The dry run doubles as the check. | Tested on dev inside a rolled-back transaction (the table does not exist on dev). Not at the client yet. Independent. |
+| `OB_08_Provisioning_Registry.sql` (+ `_Verify`, `_Revert`) | P4-01 | Creates ProvisionedCustomers, ProvisionedObjects, ProvisioningRuns (the onboarding engine's record of what it created / adopted, and its run log). Adds only. Revert refuses while the tables hold rows. | Applied on dev 2026-11-30 (dry run, apply, verify ALL OK, re-run, revert, apply again, refusal with rows). Not at the client. Independent. |
 
 Naming (sub-task numbers are the lead's):
 
@@ -354,4 +355,14 @@ Dev change: `RouteTypes` row 81 `ShopifyProductSync` added on dev (as `ShopifySc
 client; dev's procedure already had the branch). Dev still lacks RouteTypes 73, 75, 76 (not used by any template).
 
 Tests: 33 (194 in total, all PASS); golden unchanged.
+
+## Stage 5 - P4-01 provisioning registry (2026-11-30)
+
+- `OB_08_Provisioning_Registry.sql`: ProvisionedCustomers (ERP id unique, template key + version, mode Provisioned / Adopted,
+  prefix, label), ProvisionedObjects (template item key -> table + Id, origin Created / Adopted, content hash; item key unique
+  per customer), ProvisioningRuns (action, result, summary, plan with secrets masked, error, user). On dev, empty.
+- `eSyncMate.Processor/Provisioning/ProvisioningRegistry.cs`: reads / writes the registry. Customer and object writes take the
+  caller's connection + transaction (they commit or roll back with the apply); the run log uses its own connection so a failed
+  apply keeps its run row. `Hash()` = SHA-256 of the canonical JSON (property order ignored) for "No change" detection.
+- Tests: 8 (202 in total, all PASS); golden unchanged.
 
