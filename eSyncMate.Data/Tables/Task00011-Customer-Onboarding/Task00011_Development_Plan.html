@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+</head>
+<body>
+<title>Task 00011 Development Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (max 1040px); decisions first, then code check, then the plan as stage cards with numbered steps */
+:root{
+  --bg:#f4f5f8; --card:#ffffff; --ink:#1b2130; --muted:#5b6475; --line:#dfe3ea;
+  --accent:#c9631f; --accent-soft:#fcefe5; --blue:#2558c4; --blue-soft:#e7eefc;
+  --green:#1b7f52; --green-soft:#e3f3ea; --amber:#8f5b00; --amber-soft:#fff2d6;
+  --red:#b93527; --red-soft:#fde9e6; --code:#eef0f5;
+  --font-display:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+  --font-body:"Inter","Segoe UI",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#12151b; --card:#1a1e26; --ink:#e5e8ee; --muted:#9aa3b3; --line:#2b313c;
+  --accent:#f0a273; --accent-soft:#38281d; --blue:#82aaf7; --blue-soft:#1c2840;
+  --green:#62c996; --green-soft:#15302a; --amber:#e4b655; --amber-soft:#372c15;
+  --red:#f1867a; --red-soft:#3a201e; --code:#232831; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#12151b; --card:#1a1e26; --ink:#e5e8ee; --muted:#9aa3b3; --line:#2b313c;
+  --accent:#f0a273; --accent-soft:#38281d; --blue:#82aaf7; --blue-soft:#1c2840;
+  --green:#62c996; --green-soft:#15302a; --amber:#e4b655; --amber-soft:#372c15;
+  --red:#f1867a; --red-soft:#3a201e; --code:#232831; color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--font-body);margin:0}
+.wrap{max-width:1040px;margin:0 auto;padding-block:28px 60px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font:700 30px/1.2 var(--font-display);margin:0 0 6px;text-wrap:balance}
+h2{font:600 21px/1.3 var(--font-display);margin:0 0 10px;text-wrap:balance}
+h3{font:600 16px/1.35 var(--font-display);margin:0 0 6px}
+p{margin:6px 0 10px;max-width:78ch}
+.lead{color:var(--muted);max-width:76ch;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--muted);font-size:13px;margin-top:10px}
+.meta b{color:var(--ink)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 4px}
+nav a{font-size:13px;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);padding:4px 11px;border-radius:999px}
+nav a:hover,nav a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px 24px;margin:16px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font:12.5px var(--font-mono);word-break:break-word}
+.tbl{overflow-x:auto;margin:8px 0 12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.tag{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.ok{background:var(--green-soft);color:var(--green)} .warn{background:var(--amber-soft);color:var(--amber)}
+.bad{background:var(--red-soft);color:var(--red)} .info{background:var(--blue-soft);color:var(--blue)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:14px 0 2px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
+.kpi b{display:block;font:700 26px/1.2 var(--font-display);color:var(--accent);font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--muted)}
+.dec{border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:8px;padding:12px 16px;margin:10px 0}
+.dec.red{border-left-color:var(--red)}
+.dec p{margin:4px 0}
+.dec .rec{color:var(--green);font-weight:600}
+.stage{border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin:12px 0}
+.stage-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:4px}
+.stage-id{font:600 12.5px var(--font-mono);color:var(--accent)}
+.stage-tags{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.goal{color:var(--muted);margin:0 0 8px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 22px;margin-top:8px}
+.cols>div{min-width:0}
+.cols h4{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:6px 0 2px;font-weight:600}
+ol,ul{margin:4px 0 8px;padding-left:22px} li{margin:3px 0}
+.note{color:var(--muted);font-size:13px}
+footer{color:var(--muted);font-size:12.5px;text-align:center;margin-top:24px}
+@media (max-width:640px){section{padding:16px} h1{font-size:24px} .stage-tags{margin-left:0}}
+</style>
+
+<div class="wrap">
+
+<header>
+  <h1>Task 00011 Development Plan</h1>
+  <p class="lead">Customer Onboarding Engine for eSyncMate. One final plan made from the lead's two documents (the analysis report and the dev plan of 26 Nov 2026), checked against the current code on branch <code>SF-00011</code>. For review before any implementation starts.</p>
+  <div class="meta">
+    <span>Task <b>#00011</b> (eTaskage, In Progress, due 4 Dec 2026, estimate 20 h)</span>
+    <span>Branch <b>SF-00011</b> from <b>main</b></span>
+    <span>Prepared <b>30 Nov 2026</b></span>
+  </div>
+  <nav>
+    <a href="#summary">Summary</a><a href="#decide">Decisions needed</a><a href="#check">Code check</a>
+    <a href="#changed">Changed since the review</a><a href="#plan">The plan in steps</a>
+    <a href="#releases">Releases</a><a href="#rules">Working rules</a><a href="#risks">Risks</a><a href="#next">First steps</a>
+  </nav>
+</header>
+
+<section id="summary">
+  <h2>Summary</h2>
+  <p><b>What is being built:</b> a developer-only screen that adds a new ERP customer to a marketplace eSyncMate already supports (Amazon, Walmart, Target Plus, Lowe's, Knot, Macy's, Michaels, Shopify), with no SQL script, no code change and no stored-procedure edit. The same engine then takes over the existing customers, so each marketplace runs on one code path.</p>
+  <p><b>How:</b> four layers, as the lead proposed. First remove every place where a customer ID decides behaviour (SQL and C#). Then one JSON template per marketplace, a provisioning engine (Plan, Apply, Re-apply, Adopt) and the wizard screen. Everything the engine creates is In-Active; activation goes through the existing Flows path.</p>
+  <p><b>My check of the lead's findings:</b> I re-checked the main code findings on this branch. They are correct. I found a few gaps the plan should cover (below), and five points that need a decision before coding starts. The most important one: the task is estimated at 20 hours, the full plan is 53 developer-days.</p>
+  <div class="kpis">
+    <div class="kpi"><b>53</b><span>developer-days in the lead's plan (P0 to P7)</span></div>
+    <div class="kpi"><b>20 h</b><span>estimate on task #00011, due 4 Dec</span></div>
+    <div class="kpi"><b>9</b><span>stages in this plan, each one releasable on its own</span></div>
+    <div class="kpi"><b>5</b><span>decisions needed from you or the lead</span></div>
+    <div class="kpi"><b>2</b><span>urgent fixes to do first (Amazon token, ASN branches)</span></div>
+  </div>
+</section>
+
+<section id="decide">
+  <h2>Decisions needed before I start</h2>
+
+  <div class="dec red">
+    <h3>1. Scope of this task: 20 hours or the whole engine?</h3>
+    <p>Task #00011 says 20 hours and due 4 Dec. The lead's plan is 53 developer-days (about 11 weeks for one developer). 20 hours matches almost exactly <b>Phase 0, Discovery and baseline</b> (3 days).</p>
+    <p class="rec">Recommendation: confirm with the lead that #00011 covers Stage 0 and Stage 1 of this plan (urgent checks + discovery), and that the later stages get their own tasks or a new estimate.</p>
+  </div>
+
+  <div class="dec">
+    <h3>2. One branch or one branch per sub-task?</h3>
+    <p>The lead's plan asks for one branch per sub-task (<code>OB-P1-02</code> and so on). You want one working branch, <code>SF-00011</code>, and <code>main</code> is production.</p>
+    <p class="rec">Recommendation: keep <code>SF-00011</code> as the single task branch. Each commit names its sub-task (<code>#00011: [P1-02] ...</code>). Merge to <code>main</code> only at the end of a stage, after its checks pass, so production never gets half a stage.</p>
+  </div>
+
+  <div class="dec">
+    <h3>3. Database access for discovery and the baseline</h3>
+    <p>The lead's review could not see the live database. Stage 1 needs it: the live <code>SP_OrdersData</code>, the live routes and connectors per customer, and a restored copy of production for the before/after comparison ("golden output").</p>
+    <p>From this machine I can reach only the dev database, and only while <code>appsettings.json</code> points at it. The client database is reached through you in SSMS.</p>
+    <p class="rec">Recommendation: I write read-only export queries; you run them at the client and give me the results (no secret columns are selected). For the golden baseline, ask the lead who can restore a recent production copy to the dev server.</p>
+  </div>
+
+  <div class="dec">
+    <h3>4. SQL script folder and style <span class="tag ok">folder decided</span></h3>
+    <p>The lead's plan puts the scripts in <code>eSyncMate.Data/Tasks/OB/</code>. You decided (30 Nov) that the task folder is under <code>Tables</code>, like the earlier tasks: <code>eSyncMate.Data/Tables/Task00011-Customer-Onboarding/</code>. It holds this plan document and all scripts of the task.</p>
+    <p>Still open is the style: the lead wants re-runnable scripts named <code>OB_NN_name.sql</code>; your rule for client changes is apply with dry run as default and a backup, plus verify and revert scripts.</p>
+    <p class="rec">Recommendation: both. The lead's script names, in your task folder; each script is re-runnable and starts with <code>@Apply = 0</code>; each gets <code>_Verify</code> and, where a revert is possible, <code>_Revert</code>.</p>
+  </div>
+
+  <div class="dec">
+    <h3>5. Secrets that are already in the repository</h3>
+    <p>The lead's "done" list says no secrets in code and asks to rotate the Target keys. While checking I found that the client DB password and the SPARS consumer secret are also in tracked files: the three <code>appsettings.json</code>, <code>Models/CommonUtils.cs</code> and <code>RouteTestApp</code>. Today's "baseline" commit on <code>main</code> added the same two values to the Shopify setup scripts. These were already in the repository before, so it is not a new leak, but it is the same problem as the Target keys.</p>
+    <p class="rec">Recommendation: keep this out of #00011 (the release process publishes the repo's <code>appsettings.json</code> as it is), but raise it with the lead together with the Target key rotation.</p>
+  </div>
+</section>
+
+<section id="check">
+  <h2>Code check: the lead's findings against branch SF-00011</h2>
+  <p>I re-ran the main findings on the current code. "Confirmed" means I saw it in the file at the place named.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Finding in the lead's report</th><th>Result</th><th>What I saw</th></tr></thead>
+    <tbody>
+      <tr><td><code>SP_OrdersData</code> has one ASN branch per customer ID; AMA1006, WAL4001MPCA and WKE1000 have none in the repo copy</td><td><span class="tag ok">Confirmed</span></td><td>8 branches (lines 52 to 157): WAL4001MP, MAC0149M, LOW2221MP, KNO8068, AMA1005, AMA1000, MOR4778, MIC1300MP. The live procedure still has to be read at the client.</td></tr>
+      <tr><td>Hard-coded Target key, seller token and seller ID in 8 Processor files</td><td><span class="tag ok">Confirmed</span></td><td>8 files in <code>Managers/</code>, plus 2 more in <code>RouteTestApp</code> that the report does not list.</td></tr>
+      <tr><td>Amazon marketplace ID and seller ID hard-coded</td><td><span class="tag ok">Confirmed</span></td><td><code>AmazonGetOrdersRoute.cs:81</code>, <code>AmazonASNShipmentNotificationRoute.cs:133, 454</code>, <code>AmazonUploadInventoryRoute.cs:413, 655</code>, <code>AmazonUploadWarehouseWiseInventoryRoute.cs:560, 877</code></td></tr>
+      <tr><td><code>AmazonConnector.Token</code> is static (two Amazon customers can share a token); unused static <code>WalmartConnector.Token</code></td><td><span class="tag ok">Confirmed</span></td><td>Line 16 in both connector classes.</td></tr>
+      <tr><td>Customer IDs decide behaviour in C#</td><td><span class="tag ok">Confirmed</span></td><td>Only three IDs appear as literals: TAR6266P, TAR6266PAH and WAL4001MP (3 places each). No other customer ID is in C#.</td></tr>
+      <tr><td><code>MichealGetOrderRoute.cs:151</code> checks <code>"WAL4001MP"</code> (copy-paste bug)</td><td><span class="tag ok">Confirmed</span></td><td>Line 151.</td></tr>
+      <tr><td><code>KnotBulkItemPricesRoute.cs:71</code> passes the inventory route type</td><td><span class="tag ok">Confirmed</span></td><td>Line 71 uses <code>KnotInventoryUpload</code>. The live SP branch must be read before it is changed.</td></tr>
+      <tr><td>In-Active routes return immediately, so a test run does nothing</td><td><span class="tag warn">Confirmed, wider</span></td><td>There are <b>two</b> places, not one: <code>RouteEngine.cs:331</code> (in-process) and <code>RouteEngine.cs:83</code> (external RouteWorker). The second one also removes the Hangfire job. The forced test run must cover both.</td></tr>
+      <tr><td><code>PermissionMiddleware</code> lets unknown paths through and fails open on a DB error</td><td><span class="tag ok">Confirmed</span></td><td>The catch block near line 170 says "allow request through (fail open)". So the onboarding API needs its own role check, as planned.</td></tr>
+      <tr><td><code>OrderFieldMappings</code> seed deletes all rows first</td><td><span class="tag ok">Confirmed</span></td><td><code>64_Create_OrderFieldMappings.sql:51</code></td></tr>
+      <tr><td><code>MatStepperModule</code> is imported and unused; <code>EncryptionHelper</code> can merge connector data</td><td><span class="tag ok">Confirmed</span></td><td><code>material.module.ts:34</code>; <code>EncryptionHelper.MergeConnectorData</code> exists.</td></tr>
+      <tr><td>Route types 68 to 85 exist in code</td><td><span class="tag ok">Confirmed</span></td><td><code>CommonUtils.cs</code> lines 182 to 214.</td></tr>
+      <tr><td>Docs to update in <code>.claude/docs</code> (<code>flow-interface.md</code>, <code>route-managers.md</code>, <code>frontend.md</code>)</td><td><span class="tag bad">Not in this repo</span></td><td>This repository has no <code>.claude/docs</code> folder. The lead reviewed a copy called <code>SourceCode_NEW</code>. Ask the lead for that folder, or the doc tasks create new files.</td></tr>
+      <tr><td><code>D:\eSoftage_Projects\scripts\eSyncmateScripts</code> to be copied into the repo</td><td><span class="tag bad">Not on this machine</span></td><td>The folder does not exist here. Needed from the lead for Stage 1.</td></tr>
+      <tr><td>Folder for the new scripts (<code>eSyncMate.Data/Tasks/OB/</code> in the lead's plan)</td><td><span class="tag info">Changed</span></td><td>Created as <code>eSyncMate.Data/Tables/Task00011-Customer-Onboarding/</code>, with this plan document inside.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Not re-checked yet (done inside the stage that touches them): the Mirakl overlap numbers, the route-type "keep or retire" list, <code>Sp_ProductPrices</code>, <code>Sp_SCS_GetProductCatalog</code>, and every database object that exists only at the client.</p>
+</section>
+
+<section id="changed">
+  <h2>What changed since the lead's review (26 Nov)</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Change</th><th>Effect on the plan</th></tr></thead>
+    <tbody>
+      <tr><td><b>Task 00008</b> (deployed in Release10) rewrote login, token refresh, <code>PermissionMiddleware</code>, user create and edit</td><td>The line numbers the lead gives for the Developer role task (P4-07) have moved. The role claim is re-read from the database on token refresh, which the Developer role needs. The new forced-password-change check stays in place.</td></tr>
+      <tr><td><b>RoutesController</b> now keeps the ERP Customer ID on edit and copies status and schedule to the Flow row</td><td>The engine can rely on <code>Routes.CustomerName</code>. The engine still sets it itself, as the lead asks.</td></tr>
+      <tr><td><b>Users: soft delete</b> endpoint added (Release9)</td><td>The "refuse to change the Developer role" rule must also cover delete user.</td></tr>
+      <tr><td><b>Route logs at the client are not reliable</b> (found 26 Nov): Get Orders routes of Macy's and Amazon leave no rows in <code>RouteLog</code>, and the table <code>RouteExecutionLog</code> that the code writes to does not exist at the client</td><td>The plan relies on logs to verify test runs and to watch adopted customers for 48 hours. I add a step in Stage 1 to create <code>RouteExecutionLog</code> at the client, so every run is recorded.</td></tr>
+      <tr><td><b>Macy's orders stopped on 23 Nov</b>; the client was asked to check the portal, no answer yet</td><td>Close this before Macy's is adopted and before its golden baseline is taken.</td></tr>
+      <tr><td><b>Shopify WKE1000 went live</b> (25 Nov) with 43 orders waiting for items in SPARS</td><td>Shopify is the first customer to adopt. Do it after the open orders are re-processed.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="plan">
+  <h2>The plan in steps</h2>
+  <p>Nine stages in working order. The sub-task numbers (P0-01 and so on) are the lead's, so the two documents stay comparable. Days are the lead's estimates.</p>
+
+  <div class="stage">
+    <div class="stage-head"><span class="stage-id">STAGE 0</span><h3>Urgent fixes, independent of onboarding</h3><span class="stage-tags"><span class="tag bad">do first</span><span class="tag info">2 days</span></span></div>
+    <p class="goal">Two problems can hit live customers today. They do not depend on the rest.</p>
+    <ol>
+      <li><b>P0-00 ASN branches.</b> I give you one read-only query for the client: the live text of <code>SP_OrdersData</code> and the recent ASN errors of AMA1006 and WAL4001MPCA. If a branch is missing, I write a stop-gap script (apply with dry run, verify, revert) that adds it as a copy of the AMA1005 or WAL4001MP branch.</li>
+      <li><b>P2-03 Amazon token and IDs.</b> Replace the static token with a cache per client ID (same pattern as the Shopify connector). Read marketplace ID and seller ID from connector parameters, with today's values as the default, so nothing changes for AMA1005.</li>
+      <li>Test on the dev database with two Amazon connectors running at the same time: each gets its own token and its own seller ID.</li>
+    </ol>
+    <div class="cols">
+      <div><h4>Needs from you</h4>Run the query at the client. Confirm Amazon routes can be test-run on dev.</div>
+      <div><h4>Result</h4>Four Amazon customers can no longer use each other's token. Canada and AMA1006 ASNs use the right branch.</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><span class="stage-id">STAGE 1 · P0</span><h3>Discovery and baseline</h3><span class="stage-tags"><span class="tag info">3 days</span><span class="tag ok">fits task #00011</span></span></div>
+    <p class="goal">Know exactly what is live. Templates must come from the live setup, not from the repository.</p>
+    <ol>
+      <li><b>P0-01 Live configuration export.</b> One read-only script, <code>OB_00_Export_Live_Config.sql</code>: customers, partner groups, routes with schedules, connectors (names, URLs, commands, header names only), flows, ship nodes, order field mappings, maps. No secret column is selected; encrypted connectors show as <code>ENCRYPTED</code>.</li>
+      <li><b>P0-02 Live SQL into the repo.</b> Export the live definitions of <code>SP_OrdersData</code>, <code>Sp_SCS_GetProductCatalog</code>, <code>VW_AllSCSInventoryFeedData</code>, the two nightly cleanup procedures and the others the lead lists. Compare each with the repo copy and commit the live version.</li>
+      <li><b>Added: <code>RouteExecutionLog</code> at the client.</b> Create the missing table (script with verify and revert), so each run is recorded from now on.</li>
+      <li><b>P0-03 Decision sheet.</b> Per marketplace: which route type is live for inventory, prices, orders, ASN and cancellations; which order map each Place Order route uses; the state of the four Amazon and two Walmart customers. Each route type is marked keep or retire. The lead signs it off.</li>
+      <li><b>P0-04 Golden baseline.</b> On a restored production copy, save the current output of <code>SP_OrdersData</code> (ASN mode), the product catalogue procedure, the field mappings and the upload payload builders per customer. Add a <code>golden --capture / --compare</code> command to <code>RouteTestApp</code>.</li>
+    </ol>
+    <div class="cols">
+      <div><h4>Needs from you</h4>Run the export at the client. A restored production copy for the baseline. The lead's scripts folder and docs folder.</div>
+      <div><h4>Result</h4>Live configuration per customer in a git-ignored folder, live SQL in the repo, signed decision sheet, baseline that compares with zero differences.</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><span class="stage-id">STAGE 2 · P1</span><h3>Database clean-up</h3><span class="stage-tags"><span class="tag info">6 days</span><span class="tag bad">golden check</span></span></div>
+    <p class="goal">After this stage, a new customer needs data rows only: no procedure, view or cleanup edit.</p>
+    <ol>
+      <li><b>P1-01</b> New table <code>Marketplaces</code> and column <code>Customers.MarketplaceCode</code>, filled for the known customers. The Warehouse Mapping screen picks the ship-node table from it, with today's "contains WALMART" check as the fallback.</li>
+      <li><b>P1-02</b> New table <code>CarrierCodeMappings</code>, seeded from the carrier CASE expressions. <code>SP_OrdersData</code> ASN mode branches on marketplace, not on customer. The old customer branches stay behind a setting (<code>OrdersDataLegacyAsn</code>) for one release, so it can be switched back without a deployment.</li>
+      <li><b>P1-03</b> One procedure creates the per-customer feed tables; the feed view is rebuilt from the tables that exist; the two nightly cleanups loop over existing tables.</li>
+      <li><b>P1-04</b> <code>OrderFieldMappings</code> gets marketplace default rows with optional customer rows; the seed becomes insert-or-update and never deletes.</li>
+      <li><b>P1-05</b> Amazon seller ID to a <code>CustomerSettings</code> table, the excluded SKU list to <code>CustomerItemExclusions</code>, the Macy's price auto-approve to a marketplace flag.</li>
+    </ol>
+    <div class="cols">
+      <div><h4>How it is tested</h4>Golden compare per customer must show zero differences. A test customer with only a marketplace code gets the right ASN shape and mappings.</div>
+      <div><h4>Result</h4>Seven scripts <code>OB_01</code> to <code>OB_05</code> with verify and revert. Existing customers behave exactly as before.</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><span class="stage-id">STAGE 3 · P2</span><h3>C# clean-up</h3><span class="stage-tags"><span class="tag info">4.5 days</span><span class="tag bad">security</span></span></div>
+    <p class="goal">No customer ID and no secret decides behaviour in C#. (P2-03 is already done in Stage 0.)</p>
+    <ol>
+      <li><b>P2-01 Target credentials.</b> The cancel path and the ASN re-send take the customer's own Target connector. The unused copies in the Knot, Lowe's, Macy's, Michaels, Walmart and SCS classes are deleted after checking they have no callers. I also clean the two <code>RouteTestApp</code> files, which the lead's check would miss. Rotating the keys is an action for the client or ops.</li>
+      <li><b>P2-02 Route lookup.</b> A small <code>RouteLookup.Find(customer, routeType)</code> replaces the customer-ID lists. This also fixes the Michaels single-order retry. The Target brand moves to a connector parameter.</li>
+      <li><b>P2-04 Forced test run.</b> A developer-only run for In-Active routes that covers both engine paths (in-process and RouteWorker), does not remove the Hangfire job, and is logged as a test run.</li>
+      <li><b>P2-05 Small fixes.</b> Knot price route type, Walmart status route type, empty <code>CustomerID</code> rows in <code>WalmartShipNodes</code>, the AMA1005 default on <code>AmazonWarehouseMap</code>.</li>
+    </ol>
+    <div class="cols">
+      <div><h4>How it is tested</h4>Search for the three Target key fragments returns nothing. Cancel for TAR6266P and TAR6266PAH each uses its own seller ID on dev. An In-Active route runs once and keeps its Status and JobID.</div>
+      <div><h4>Needs from you</h4>Lead's decision on rotating the Target keys. Whether TAR6266PAH has its own seller account.</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><span class="stage-id">STAGE 4 · P3</span><h3>Marketplace templates</h3><span class="stage-tags"><span class="tag info">8 days</span></span></div>
+    <p class="goal">One versioned JSON file per marketplace that says what a customer of that marketplace consists of.</p>
+    <ol>
+      <li><b>P3-01</b> Folder <code>eSyncMate.Processor/Provisioning/</code>: template model, loader (resolves the shared ERP block) and validator (route types exist, references resolve, placeholders are known, procedures exist).</li>
+      <li><b>P3-02</b> Extractor command in <code>RouteTestApp</code>: reads an existing customer, decrypts connectors in memory, and writes a draft template with every secret emptied.</li>
+      <li><b>P3-03</b> <code>erp-common.json</code>: the SPARS side shared by all (full and differential feed, Place Order, Get ASN, Get Cancellation, Send Cancellations).</li>
+      <li><b>P3-04 to 11</b> Eight templates, drafted from the reference customer and cleaned by hand, in this order: Shopify, Knot, Lowe's, Macy's, Michaels, Walmart (US and CA), Amazon, Target Plus.</li>
+    </ol>
+    <div class="cols">
+      <div><h4>How it is tested</h4>Unit tests for the validator. Each template validates, contains no secret, and its route list matches the Stage 1 export of its reference customer.</div>
+      <div><h4>Depends on</h4>Stage 1 (live configuration and the keep or retire list).</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><span class="stage-id">STAGE 5 · P4</span><h3>Provisioning engine and API</h3><span class="stage-tags"><span class="tag info">10 days</span><span class="tag ok">milestone M1</span></span></div>
+    <p class="goal">A new customer can be created through the API with no SQL.</p>
+    <ol>
+      <li><b>P4-01</b> Registry tables: <code>ProvisionedCustomers</code>, <code>ProvisionedObjects</code>, <code>ProvisioningRuns</code>.</li>
+      <li><b>P4-02 Plan.</b> Returns every object as Create, Update, No change or Conflict. Checks the ERP ID format, name collisions, warehouses with an ATS column, required fields. Blocks a new Amazon customer until Stage 0 is deployed.</li>
+      <li><b>P4-03 Apply.</b> One database transaction; Ids allocated under lock; connectors encrypted; routes and flows In-Active with no Hangfire call. Any failure rolls back everything.</li>
+      <li><b>P4-04 Re-apply.</b> For a template upgrade. Never changes Status, schedule or JobID; a blank secret keeps the stored value.</li>
+      <li><b>P4-05 Adopt.</b> Matches an existing customer to its template (Matched, Missing, Extra, Ambiguous). Creates only what is missing, In-Active. Deletes nothing.</li>
+      <li><b>P4-06 Connection checks</b> per marketplace, SPARS (including "customer not configured", code 407) and SQL.</li>
+      <li><b>P4-07 Developer role</b>, granted and removed only by SQL script. Screens never list it; the role, user and delete-user APIs refuse to change it; a <code>[DeveloperOnly]</code> filter protects the API.</li>
+      <li><b>P4-08</b> <code>OnboardingController</code> under <code>api/onboarding</code>, all POST. Activation reuses the Flows code, moved into <code>FlowsManager</code> so it is not duplicated.</li>
+    </ol>
+    <div class="cols">
+      <div><h4>How it is tested</h4>On the dev database: apply, then plan again shows all "No change"; a forced error leaves zero rows; two parallel applies do not collide. An Admin user gets 403 on every onboarding call.</div>
+      <div><h4>Result</h4>A Knot test customer created end to end on dev through the API.</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><span class="stage-id">STAGE 6 · P5</span><h3>Onboarding screen</h3><span class="stage-tags"><span class="tag info">9 days</span><span class="tag ok">milestone M2</span></span></div>
+    <p class="goal">The wizard under Setup, visible only to the Developer role.</p>
+    <ol>
+      <li><b>P5-01</b> New <code>onboarding/</code> module, routes, service and guards.</li>
+      <li><b>P5-02 Wizard</b> in 7 steps: Marketplace, Customer, Credentials (built from the template), Warehouses, Modules and schedules, Review (the plan; conflicts block), Create. Secrets stay in the form only.</li>
+      <li><b>P5-03 Customer page:</b> objects with links to the Setup screens, Check connections, Test run per route, Activate and Deactivate per flow, Re-apply, run history. Plus the list of provisioned and adopted customers.</li>
+      <li><b>P5-04</b> Adopt view and the help guide dialog in the style of the other screens.</li>
+    </ol>
+    <div class="cols">
+      <div><h4>How it is tested</h4>In Chrome on localhost: a Knot and a Walmart test customer created from the screen, checks pass, test run on an In-Active route, one flow activated (Hangfire job and FlowHistory exist), then deactivated.</div>
+      <div><h4>Result</h4>A new customer from the screen in under 15 minutes.</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><span class="stage-id">STAGE 7 · P6</span><h3>Adopt the existing customers</h3><span class="stage-tags"><span class="tag info">8 days</span><span class="tag warn">live customers</span><span class="tag ok">milestone M3</span></span></div>
+    <p class="goal">Every existing customer is under its template; old route variants are switched off.</p>
+    <ol>
+      <li>Order: Shopify (WKE1000), Knot, Lowe's, Macy's, Michaels, Walmart (US, then Canada), Amazon (AMA1005, AMA1006, MOR4778), Target Plus (TAR6266P, then TAR6266PAH).</li>
+      <li>Per customer: adopt plan on a fresh database copy, review, apply, golden compare with zero differences.</li>
+      <li>Then at the client in a quiet window, with your go: adopt plan, adopt apply, no renaming on the first pass.</li>
+      <li>Route variants marked "retire" are deactivated from the Flows route rows. Nothing is deleted.</li>
+      <li>Watch 48 hours per customer: inventory batches, orders, ASNs, cancellations.</li>
+    </ol>
+    <div class="cols">
+      <div><h4>Before starting</h4>Macy's order stop and the Shopify open orders are closed.</div>
+      <div><h4>Result</h4>All customers show "Adopted, version 1.0.0" with nothing missing.</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><span class="stage-id">STAGE 8 · P7</span><h3>Hardening and handover</h3><span class="stage-tags"><span class="tag info">3 days</span></span></div>
+    <ol>
+      <li>Provisioning documentation: template format, how to release a template version, engine rules, adopt workflow.</li>
+      <li>Runbook "Onboard a new customer": SPARS prerequisites, wizard, checks, test runs, activation, rollback.</li>
+      <li>Remove the old <code>SP_OrdersData</code> customer branches and the fallback setting after one stable release.</li>
+      <li>Mark the Shopify setup scripts as replaced by the template.</li>
+    </ol>
+    <p class="note">Optional later stage (P8, 12 to 15 days): one Mirakl engine for Lowe's, Knot and Macy's. Decided by the lead as "later"; not part of this plan.</p>
+  </div>
+</section>
+
+<section id="releases">
+  <h2>How the stages map to releases</h2>
+  <p>Each stage can go to the client on its own. This keeps every deployment small and reversible.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Release</th><th>Contains</th><th>Days</th><th>Deployment order</th></tr></thead>
+    <tbody>
+      <tr><td>Release11</td><td>Stage 0 (Amazon token and IDs, ASN stop-gap if needed) + the <code>web.config</code> no-cache rule already waiting + <code>RouteExecutionLog</code> table</td><td class="num">2</td><td>Scripts first, then API and UI</td></tr>
+      <tr><td>No release</td><td>Stage 1 discovery (read-only work, repo only)</td><td class="num">3</td><td>None</td></tr>
+      <tr><td>Release12</td><td>Stage 2 database clean-up + Stage 3 C# clean-up</td><td class="num">10.5</td><td>OB scripts with dry run, verify, then API. Fallback setting ready.</td></tr>
+      <tr><td>Release13</td><td>Stage 4 templates + Stage 5 engine and API (M1)</td><td class="num">18</td><td>Registry and role scripts, then API. No screen yet.</td></tr>
+      <tr><td>Release14</td><td>Stage 6 screen (M2)</td><td class="num">9</td><td>API and UI together</td></tr>
+      <tr><td>No release</td><td>Stage 7 adoption runs, Stage 8 handover (M3)</td><td class="num">11</td><td>Per customer, in quiet windows</td></tr>
+      <tr><td><b>Total</b></td><td></td><td class="num"><b>53.5</b></td><td></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The total is the lead's 53 days plus half a day for the <code>RouteExecutionLog</code> step. Stages 2 and 3 can run in parallel with Stage 4 if a second developer joins.</p>
+</section>
+
+<section id="rules">
+  <h2>Working rules for every stage</h2>
+  <ul>
+    <li><b>Branch:</b> all work on <code>SF-00011</code>. <code>main</code> is production and gets a merge only at the end of a stage, on your word.</li>
+    <li><b>Commits:</b> start with <code>#00011:</code> and the sub-task, for example <code>#00011: [P1-02] ...</code>. Commit and push only when you ask.</li>
+    <li><b>Code comments:</b> every change is tagged <code>Task 00011</code>.</li>
+    <li><b>Task folder:</b> <code>eSyncMate.Data/Tables/Task00011-Customer-Onboarding/</code> holds the plan document and every script of the task.</li>
+    <li><b>Database:</b> dev database first. At the client only through you in SSMS, with apply (dry run default), verify and revert scripts.</li>
+    <li><b>Live routes:</b> the engine and the scripts never change a route's Status, schedule or JobID and never delete. Activation only through the Flow's route rows.</li>
+    <li><b>SPARS, Shopify and the marketplaces are live:</b> any run that writes there needs your go first.</li>
+    <li><b>Secrets:</b> never in code, plans, logs or commits. Client credentials stay out of Git.</li>
+    <li><b>Read first:</b> before each sub-task I read the files the lead lists for it, then report back any difference from the lead's description before changing code.</li>
+    <li><b>eTaskage:</b> a progress comment on task #00011 at the end of each stage (text shown to you first). Time can be logged on the task if you want.</li>
+    <li><b>Session file:</b> a new <code>WorkSession</code> file for this task, updated after each step.</li>
+  </ul>
+</section>
+
+<section id="risks">
+  <h2>Risks</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Risk</th><th>Level</th><th>How the plan handles it</th></tr></thead>
+    <tbody>
+      <tr><td>The rewritten <code>SP_OrdersData</code> changes live ASN output (wrong carrier codes on shipments)</td><td><span class="tag bad">High</span></td><td>Golden compare per customer before and after. Old branches kept behind a setting for one release.</td></tr>
+      <tr><td>Amazon customers using each other's token or seller ID, possible today</td><td><span class="tag bad">High</span></td><td>Stage 0, before anything else.</td></tr>
+      <tr><td>No production copy for the golden baseline</td><td><span class="tag bad">High</span></td><td>Decision 3. Without it, Stages 2 and 3 cannot be proven safe; I would not deploy them.</td></tr>
+      <tr><td>Templates built from the repo, not from what is live</td><td><span class="tag warn">Medium</span></td><td>Stage 1 export first; drafts come from the extractor.</td></tr>
+      <tr><td>A route variant marked "legacy" is the live one</td><td><span class="tag warn">Medium</span></td><td>Decision sheet from the live <code>Routes</code> table, signed by the lead. Retiring only deactivates.</td></tr>
+      <tr><td>Adopting touches running routes</td><td><span class="tag warn">Medium</span></td><td>Adopt never changes Status, schedule or JobID. Database copy first, then a quiet window.</td></tr>
+      <tr><td>Logs at the client do not show whether a route ran</td><td><span class="tag warn">Medium</span></td><td><code>RouteExecutionLog</code> table created in Release11.</td></tr>
+      <tr><td>The 20-hour estimate is read as the whole engine</td><td><span class="tag warn">Medium</span></td><td>Decision 1, with the lead, before work starts.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="next">
+  <h2>First steps after you approve</h2>
+  <ol>
+    <li>You or the lead answer the five decisions, at least 1 (scope) and 3 (database access).</li>
+    <li>I give you the read-only query for the live <code>SP_OrdersData</code> and the ASN errors of AMA1006 and WAL4001MPCA (P0-00).</li>
+    <li>I write the live configuration export (P0-01) and you run it at the client.</li>
+    <li>I implement the Amazon token and ID change (P2-03) on <code>SF-00011</code> and test it on dev.</li>
+    <li>I show you the eTaskage progress comment for task #00011.</li>
+  </ol>
+</section>
+
+<footer>Sources: "Customer Onboarding Engine" and "Customer Onboarding Dev Plan" (lead, 26 Nov 2026), task #00011 in eTaskage, code on branch SF-00011 · eSyncMate · 30 Nov 2026</footer>
+</div>
+
+</body>
+</html>
