@@ -129,5 +129,24 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Seen in the baseline**: single order calls return the whole batch for every customer except WKE1000 (the client's
   procedure ignores @p_OrderId there); WAL4001MP returns two result sets.
 
+### Step 11: RouteExecutionLog step dropped; Stage 2 - P1-01 Marketplaces + Customers.MarketplaceCode
+- **Correction**: my added step "create RouteExecutionLog at the client" was wrong - every call to RouteExecutionLogger
+  (RouteEngine.cs, RouteWorker/Program.cs) is commented out, so the table would record nothing. Step dropped; plan artifact
+  corrected (version 3). Run logging is decided with P2-04 (forced test run).
+- **User**: "go with your recommendations ... go ahead" -> Stage 2 started on dev without waiting for the lead's sign-off.
+- **SQL (task folder)**: `OB_01_Marketplaces.sql` + `_Verify` + `_Revert`. Table Marketplaces (Code, Name, ShipNodeTable,
+  AsnShape, AutoApprovePrices, IsActive), 8 rows; column Customers.MarketplaceCode VARCHAR(30) NULL; backfill of 13 customers
+  where empty. Dev: dry run, apply, verify, re-run (0 "will be"), revert, apply again. Dev has 12 customers with a code
+  (MOR4778 does not exist on dev).
+- **C#**: new `eSyncMate.DB/Entities/Marketplaces.cs` (GetCode, GetShipNodeTable; parameterised; returns null when the
+  table / column is missing or the customer has no code); `ShipNodesController.DeriveSourceFromCustomer` uses it first and
+  keeps the former "WALMART" text / WAL* rules as the fallback. The Customers entity / models were NOT changed (entity
+  reads through VW_Customers; MarketplaceCode is written by the script now and by the provisioning engine later).
+- **Tests**: 13 new checks in `eSyncMate.Processor.Tests` (27 in total, all PASS); `golden compare` = NO DIFFERENCES.
+- **Browser (localhost:5015, new build)**: Warehouse Mapping screen loads; Add Ship Node for WAL4001MPCA / ZZT / TEST-OB-P101
+  was saved into WalmartShipNodes with APIName WalmartAPI (checked in the DB); test row deleted afterwards.
+- **Not done from the lead's P1-01**: MarketplaceCode on the customer models / Customers screen (deferred to P4/P5).
+- The local API is running again on port 5000 (started for the browser check); stop it before the next build.
+
 ## Summary
 (fill at the end)

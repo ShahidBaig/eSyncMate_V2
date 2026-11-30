@@ -292,6 +292,17 @@ namespace eSyncMate.Processor.Controllers
         /// </summary>
         private string DeriveSourceFromCustomer(string customerID)
         {
+            // Task 00011 [P1-01]: the customer's marketplace code decides the table (Marketplaces.ShipNodeTable).
+            // The former rules below still apply when the customer has no code yet or the table is not deployed.
+            string l_ShipNodeTable = Marketplaces.GetShipNodeTable(CommonUtils.ConnectionString, customerID);
+
+            if (!string.IsNullOrEmpty(l_ShipNodeTable))
+            {
+                return string.Equals(l_ShipNodeTable, Marketplaces.WalmartShipNodeTable, StringComparison.OrdinalIgnoreCase)
+                    ? ShipNodes.SourceWalmart
+                    : ShipNodes.SourceTargetPlus;
+            }
+
             try
             {
                 Customers l_Customer = new Customers();

@@ -25,11 +25,44 @@ if (args.Length > 0 && args[0].Equals("golden", StringComparison.OrdinalIgnoreCa
     return Golden.Run(args.Length > 1 ? args[1] : "");
 
 await AmazonTokenTests();
+MarketplaceTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
 
 return failures;
+
+// ── Task 00011 [P1-01]: marketplace code of a customer decides its warehouse mapping table (dev database, read only) ──
+void MarketplaceTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P1-01] Marketplaces table and Customers.MarketplaceCode ==");
+
+    string l_Connection;
+
+    try { l_Connection = Golden.DevConnection(); }
+    catch (Exception ex) { Console.WriteLine("SKIP  " + ex.Message); return; }
+
+    (string Customer, string? Code, string? Table)[] l_Expected =
+    {
+        ("AMA1005", "AMAZON", "TargetPlusShipNodes"), ("AMA1006", "AMAZON", "TargetPlusShipNodes"),
+        ("WAL4001MP", "WALMART", "WalmartShipNodes"), ("WAL4001MPCA", "WALMART", "WalmartShipNodes"),
+        ("TAR6266PAH", "TARGETPLUS", "TargetPlusShipNodes"), ("LOW2221MP", "LOWES", "TargetPlusShipNodes"),
+        ("KNO8068", "KNOT", "TargetPlusShipNodes"), ("MAC0149M", "MACYS", "TargetPlusShipNodes"),
+        ("MIC1300MP", "MICHAELS", "TargetPlusShipNodes"), ("WKE1000", "SHOPIFY", "TargetPlusShipNodes"),
+        ("eSyncMate", null, null), ("NO-SUCH-CUSTOMER", null, null)
+    };
+
+    foreach (var l_Item in l_Expected)
+    {
+        string? l_Code = eSyncMate.DB.Entities.Marketplaces.GetCode(l_Connection, l_Item.Customer);
+        string? l_Table = eSyncMate.DB.Entities.Marketplaces.GetShipNodeTable(l_Connection, l_Item.Customer);
+
+        Check($"{l_Item.Customer}: code {l_Item.Code ?? "(none)"}, table {l_Item.Table ?? "(former rule)"}", l_Code == l_Item.Code && l_Table == l_Item.Table, $"got {l_Code ?? "null"} / {l_Table ?? "null"}");
+    }
+
+    Check("customer id with a quote is handled as a value, not as SQL", eSyncMate.DB.Entities.Marketplaces.GetShipNodeTable(l_Connection, "x' OR '1'='1") == null);
+}
 
 // ── Task 00011 [P2-03]: Amazon token per customer, marketplace / seller id from the connector ──────────────────
 async Task AmazonTokenTests()

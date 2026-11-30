@@ -38,6 +38,7 @@ All SQL scripts of this task go in this folder.
 | Script | Sub-task | What it does | State |
 |---|---|---|---|
 | `OB_00_Export_Live_Config.sql` | P0-01 | Read only. Nine grids: customers, partner groups, routes, route types per customer, connectors, flows, warehouse mapping, order field mappings, per-customer tables. Selects no secret. | Run at the client by the user 2026-11-30. Grids in `live-config/` (local only, git-ignored). |
+| `OB_01_Marketplaces.sql` (+ `_Verify`, `_Revert`) | P1-01 | Creates table `Marketplaces` (8 rows), adds `Customers.MarketplaceCode` and fills it for the 13 known customers. Only adds; re-runnable; dry run by default. | Applied on dev 2026-11-30 (apply, verify, revert, apply again). NOT run at the client yet: run it there before the API of this branch is deployed (the API also works without it and then keeps the old rule). |
 
 Naming (sub-task numbers are the lead's):
 

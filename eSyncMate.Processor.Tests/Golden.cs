@@ -293,6 +293,14 @@ public static class Golden
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────
+    /// <summary>Connection string of the dev database from the Processor's appsettings.json; throws when it is not the dev database.</summary>
+    public static string DevConnection()
+    {
+        string l_TestsDir = FindUp("eSyncMate.Processor.Tests.csproj");
+
+        return ReadDevConnection(Path.Combine(Directory.GetParent(l_TestsDir)!.FullName, "eSyncMate.Processor", "appsettings.json"));
+    }
+
     private static string ReadDevConnection(string appSettingsPath)
     {
         JObject l_Settings = JObject.Parse(File.ReadAllText(appSettingsPath));

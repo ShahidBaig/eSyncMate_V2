@@ -176,7 +176,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;margin-top:24px}
       <tr><td><b>Task 00008</b> (deployed in Release10) rewrote login, token refresh, <code>PermissionMiddleware</code>, user create and edit</td><td>The line numbers the lead gives for the Developer role task (P4-07) have moved. The role claim is re-read from the database on token refresh, which the Developer role needs. The new forced-password-change check stays in place.</td></tr>
       <tr><td><b>RoutesController</b> now keeps the ERP Customer ID on edit and copies status and schedule to the Flow row</td><td>The engine can rely on <code>Routes.CustomerName</code>. The engine still sets it itself, as the lead asks.</td></tr>
       <tr><td><b>Users: soft delete</b> endpoint added (Release9)</td><td>The "refuse to change the Developer role" rule must also cover delete user.</td></tr>
-      <tr><td><b>Route logs at the client are not reliable</b> (found 26 Nov): Get Orders routes of Macy's and Amazon leave no rows in <code>RouteLog</code>, and the table <code>RouteExecutionLog</code> that the code writes to does not exist at the client</td><td>The plan relies on logs to verify test runs and to watch adopted customers for 48 hours. I add a step in Stage 1 to create <code>RouteExecutionLog</code> at the client, so every run is recorded.</td></tr>
+      <tr><td><b>Route logs at the client are not reliable</b> (found 26 Nov): Get Orders routes of Macy's and Amazon leave no rows in <code>RouteLog</code>, and the table <code>RouteExecutionLog</code> that the code writes to does not exist at the client</td><td>The plan relies on logs to verify test runs and to watch adopted customers for 48 hours. <b>Corrected 30 Nov:</b> every call that writes to <code>RouteExecutionLog</code> is commented out in the code, so creating the table at the client would record nothing. The step is dropped. Run logging is decided together with the forced test run (P2-04).</td></tr>
       <tr><td><b>Macy's orders stopped on 23 Nov</b>; the client was asked to check the portal, no answer yet</td><td>Close this before Macy's is adopted and before its golden baseline is taken.</td></tr>
       <tr><td><b>Shopify WKE1000 went live</b> (25 Nov) with 43 orders waiting for items in SPARS</td><td>Shopify is the first customer to adopt. Do it after the open orders are re-processed.</td></tr>
     </tbody>
@@ -207,7 +207,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;margin-top:24px}
     <ol>
       <li><b>P0-01 Live configuration export.</b> One read-only script, <code>OB_00_Export_Live_Config.sql</code>: customers, partner groups, routes with schedules, connectors (names, URLs, commands, header names only), flows, ship nodes, order field mappings, maps. No secret column is selected; encrypted connectors show as <code>ENCRYPTED</code>.</li>
       <li><b>P0-02 Live SQL into the repo.</b> Export the live definitions of <code>SP_OrdersData</code>, <code>Sp_SCS_GetProductCatalog</code>, <code>VW_AllSCSInventoryFeedData</code>, the two nightly cleanup procedures and the others the lead lists. Compare each with the repo copy and commit the live version.</li>
-      <li><b>Added: <code>RouteExecutionLog</code> at the client.</b> Create the missing table (script with verify and revert), so each run is recorded from now on.</li>
+      <li><b>Dropped: <code>RouteExecutionLog</code> at the client.</b> The code no longer writes to this table (the calls are commented out), so the table alone would not help.</li>
       <li><b>P0-03 Decision sheet.</b> Per marketplace: which route type is live for inventory, prices, orders, ASN and cancellations; which order map each Place Order route uses; the state of the four Amazon and two Walmart customers. Each route type is marked keep or retire. The lead signs it off.</li>
       <li><b>P0-04 Golden baseline.</b> On a restored production copy, save the current output of <code>SP_OrdersData</code> (ASN mode), the product catalogue procedure, the field mappings and the upload payload builders per customer. Add a <code>golden --capture / --compare</code> command to <code>RouteTestApp</code>.</li>
     </ol>
@@ -331,7 +331,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;margin-top:24px}
   <div class="tbl"><table>
     <thead><tr><th>Release</th><th>Contains</th><th>Days</th><th>Deployment order</th></tr></thead>
     <tbody>
-      <tr><td>Release11</td><td>Stage 0 (Amazon token and IDs, ASN stop-gap if needed) + the <code>web.config</code> no-cache rule already waiting + <code>RouteExecutionLog</code> table</td><td class="num">2</td><td>Scripts first, then API and UI</td></tr>
+      <tr><td>Release11</td><td>Stage 0 (Amazon token and IDs, ASN stop-gap if needed) + the <code>web.config</code> no-cache rule already waiting</td><td class="num">2</td><td>Scripts first, then API and UI</td></tr>
       <tr><td>No release</td><td>Stage 1 discovery (read-only work, repo only)</td><td class="num">3</td><td>None</td></tr>
       <tr><td>Release12</td><td>Stage 2 database clean-up + Stage 3 C# clean-up</td><td class="num">10.5</td><td>OB scripts with dry run, verify, then API. Fallback setting ready.</td></tr>
       <tr><td>Release13</td><td>Stage 4 templates + Stage 5 engine and API (M1)</td><td class="num">18</td><td>Registry and role scripts, then API. No screen yet.</td></tr>
@@ -340,7 +340,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;margin-top:24px}
       <tr><td><b>Total</b></td><td></td><td class="num"><b>53.5</b></td><td></td></tr>
     </tbody>
   </table></div>
-  <p class="note">The total is the lead's 53 days plus half a day for the <code>RouteExecutionLog</code> step. Stages 2 and 3 can run in parallel with Stage 4 if a second developer joins.</p>
+  <p class="note">The total is the lead's 53 days plus the half day first planned for the <code>RouteExecutionLog</code> step, which was dropped. Stages 2 and 3 can run in parallel with Stage 4 if a second developer joins.</p>
 </section>
 
 <section id="rules">
@@ -371,7 +371,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;margin-top:24px}
       <tr><td>Templates built from the repo, not from what is live</td><td><span class="tag warn">Medium</span></td><td>Stage 1 export first; drafts come from the extractor.</td></tr>
       <tr><td>A route variant marked "legacy" is the live one</td><td><span class="tag warn">Medium</span></td><td>Decision sheet from the live <code>Routes</code> table, signed by the lead. Retiring only deactivates.</td></tr>
       <tr><td>Adopting touches running routes</td><td><span class="tag warn">Medium</span></td><td>Adopt never changes Status, schedule or JobID. Database copy first, then a quiet window.</td></tr>
-      <tr><td>Logs at the client do not show whether a route ran</td><td><span class="tag warn">Medium</span></td><td><code>RouteExecutionLog</code> table created in Release11.</td></tr>
+      <tr><td>Logs at the client do not show whether a route ran</td><td><span class="tag warn">Medium</span></td><td>Open. To be solved with the forced test run (P2-04): the test run writes its own start and end log.</td></tr>
       <tr><td>The 20-hour estimate is read as the whole engine</td><td><span class="tag warn">Medium</span></td><td>Decision 1, with the lead, before work starts.</td></tr>
     </tbody>
   </table></div>
