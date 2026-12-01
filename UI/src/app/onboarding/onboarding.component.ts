@@ -1,9 +1,10 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatTableModule } from '@angular/material/table';
+import { MatTableDataSource, MatTableModule } from '@angular/material/table';
+import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { TranslateModule } from '@ngx-translate/core';
@@ -22,10 +23,12 @@ import { OnboardingHelpDialogComponent } from './onboarding-help-dialog/onboardi
   templateUrl: './onboarding.component.html',
   styleUrls: ['./onboarding.component.scss'],
   standalone: true,
-  imports: [CommonModule, DatePipe, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, MatTooltipModule, MatProgressBarModule, MatDialogModule, TranslateModule],
+  imports: [CommonModule, DatePipe, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, MatTooltipModule, MatProgressBarModule, MatDialogModule, MatPaginatorModule, TranslateModule],
 })
 export class OnboardingComponent implements OnInit {
   customers: any[] = [];
+  customersDS = new MatTableDataSource<any>([]);
+  @ViewChild('custPager') set custPager(p: MatPaginator) { if (p) this.customersDS.paginator = p; }
   templates: any[] = [];
   isLoading = false;
   readonly columns = ['erpCustomerId', 'template', 'mode', 'objects', 'lastAction', 'lastRunDate'];
@@ -47,6 +50,7 @@ export class OnboardingComponent implements OnInit {
     this.onboarding.customers().subscribe({
       next: (res) => {
         this.customers = res?.data || [];
+        this.customersDS.data = this.customers;
         this.isLoading = false;
       },
       error: (err) => {

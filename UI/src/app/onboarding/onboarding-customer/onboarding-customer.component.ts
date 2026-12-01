@@ -1,10 +1,11 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatTableModule } from '@angular/material/table';
+import { MatTableDataSource, MatTableModule } from '@angular/material/table';
+import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -30,7 +31,7 @@ import { OnboardingHelpDialogComponent } from '../onboarding-help-dialog/onboard
   styleUrls: ['./onboarding-customer.component.scss'],
   standalone: true,
   imports: [CommonModule, DatePipe, FormsModule, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, MatTooltipModule,
-            MatProgressBarModule, MatCheckboxModule, MatExpansionModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, TranslateModule],
+            MatProgressBarModule, MatCheckboxModule, MatExpansionModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatPaginatorModule, TranslateModule],
 })
 export class OnboardingCustomerComponent implements OnInit {
   erp = '';
@@ -39,6 +40,10 @@ export class OnboardingCustomerComponent implements OnInit {
   runs: any[] = [];
   flows: { key: string; id: number; name: string; status: string; routes: any[] }[] = [];
   routes: any[] = [];
+  objectsDS = new MatTableDataSource<any>([]);
+  runsDS = new MatTableDataSource<any>([]);
+  @ViewChild('objPager') set objPager(p: MatPaginator) { if (p) this.objectsDS.paginator = p; }
+  @ViewChild('runPager') set runPager(p: MatPaginator) { if (p) this.runsDS.paginator = p; }
 
   loading = false;
   busy = '';                     // what is running now (check / test run / activate ...)
@@ -73,6 +78,8 @@ export class OnboardingCustomerComponent implements OnInit {
         this.header = data.customer || data.Customer || null;
         this.objects = data.objects || data.Objects || [];
         this.runs = data.runs || data.Runs || [];
+        this.objectsDS.data = this.objects;
+        this.runsDS.data = this.runs;
         if (!this.header) { this.error(null, `${this.erp} is not under onboarding.`); return; }
         this.lastCheckPassed = (this.runs.find(r => r.Action === 'Check' && r.Result !== 'Running')?.Result) === 'Success';
         this.build();

@@ -13,7 +13,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatTableModule } from '@angular/material/table';
+import { MatTableDataSource, MatTableModule } from '@angular/material/table';
+import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { TranslateModule } from '@ngx-translate/core';
 import { NgToastService } from 'ng-angular-popup';
 import { OnboardingRequest, OnboardingService } from '../../services/onboarding.service';
@@ -30,7 +31,7 @@ import { OnboardingRequest, OnboardingService } from '../../services/onboarding.
   styleUrls: ['./onboarding-wizard.component.scss'],
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, FormsModule, MatStepperModule, MatCardModule, MatIconModule, MatButtonModule, MatInputModule,
-            MatFormFieldModule, MatSelectModule, MatCheckboxModule, MatTooltipModule, MatProgressBarModule, MatTableModule, TranslateModule],
+            MatFormFieldModule, MatSelectModule, MatCheckboxModule, MatTooltipModule, MatProgressBarModule, MatTableModule, MatPaginatorModule, TranslateModule],
 })
 export class OnboardingWizardComponent implements OnInit, OnDestroy {
   @ViewChild('stepper') stepper!: MatStepper;
@@ -203,7 +204,7 @@ export class OnboardingWizardComponent implements OnInit, OnDestroy {
     this.planning = true;
     this.plan = null;
     this.onboarding.plan(this.request()).subscribe({
-      next: (res) => { this.planning = false; this.plan = res?.data; },
+      next: (res) => { this.planning = false; this.plan = res?.data; this.planDS.data = this.planItems; },
       error: (err) => { this.planning = false; this.error(err, 'The plan could not be made.'); },
     });
   }
@@ -211,6 +212,9 @@ export class OnboardingWizardComponent implements OnInit, OnDestroy {
   count(action: string): number {
     return (this.plan?.items || []).filter((i: any) => i.action === action).length;
   }
+
+  planDS = new MatTableDataSource<any>([]);
+  @ViewChild('planPager') set planPager(p: MatPaginator) { if (p) this.planDS.paginator = p; }
 
   get planItems(): any[] {
     // conflicts first, then by type

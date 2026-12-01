@@ -27,7 +27,7 @@
     mat-icon { color: #e8834a; }
   }
 
-  .table-scroll { max-height: 420px; overflow: auto; }
+  .table-scroll { overflow-x: auto; }   // pages of 10: no height limit, only sideways on narrow screens
   .full { width: 100%; }
 
   tr.clickable { cursor: pointer; }

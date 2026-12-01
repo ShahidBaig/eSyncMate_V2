@@ -122,8 +122,7 @@
   }
 
   .table-scroll {
-    max-height: 420px;
-    overflow: auto;
+    overflow-x: auto;   // pages of 10 (paginator): no height limit
     border: 1px solid #e2e8f0;
     border-radius: 6px;
   }

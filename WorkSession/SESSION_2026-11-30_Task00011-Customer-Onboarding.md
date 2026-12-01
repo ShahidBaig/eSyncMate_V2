@@ -434,3 +434,12 @@ Analyse the lead's two documents and produce one final development plan for revi
   registry values without the key, 8 routes In-Active without job), customer page, adopt view (11 candidates), help guide.
 - OB_11 run as at the client on ZZWIZ01: dry run, then REMOVED, 0 rows left. Demo removed; dev clean (0 ZZ rows, registry
   empty, 0 recurring jobs). Nothing uncommitted except the dev connection settings.
+
+### Step 41: pagination on every onboarding table + Cancel on the adopt plan (2026-12-01)
+- User: "adopt: no pagination?", "pagination shows a scroll", "a mistaken Make adopt plan - how do I close it, does it do anything?"
+- All 6 onboarding tables (list, wizard review, customer objects + history, adopt candidates + plan) now use MatTableDataSource +
+  mat-paginator (10 per page, 5 / 10 / 25 / 100, first / last) like the Flows screen; paginators inside *ngIf attach via @ViewChild setters.
+- Removed the 420px height limit of the .table-scroll wrappers (adopt, wizard) - it made 10 rows scroll; only sideways scroll stays.
+- Adopt plan: Cancel button (closePlan: plan, tick, table cleared; also on template / label change). A plan only reads - one
+  "Plan" line in the History; checked: KNO8068 still not registered after two screen plans.
+- Browser: candidates 1-10 of 11, plan 1-10 / 11-20 of 50, Cancel closes, customer objects 1-10 of 36, history paged. Demo removed.

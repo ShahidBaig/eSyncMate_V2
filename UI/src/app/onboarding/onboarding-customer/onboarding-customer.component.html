@@ -126,7 +126,7 @@
       <mat-accordion multi>
         <mat-expansion-panel>
           <mat-expansion-panel-header><mat-panel-title><mat-icon>inventory_2</mat-icon>{{ 'onboarding.objectsTitle' | translate }} ({{ objects.length }})</mat-panel-title></mat-expansion-panel-header>
-          <table mat-table [dataSource]="objects" class="full">
+          <table mat-table [dataSource]="objectsDS" class="full">
             <ng-container matColumnDef="objectType"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.object' | translate }}</th><td mat-cell *matCellDef="let o">{{ o.ObjectType }}</td></ng-container>
             <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.name' | translate }}</th><td mat-cell *matCellDef="let o">{{ o.Name }} <span class="id">#{{ o.ObjectId }}</span></td></ng-container>
             <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>Status</th><td mat-cell *matCellDef="let o">{{ o.Status }}</td></ng-container>
@@ -137,11 +137,12 @@
             <tr mat-header-row *matHeaderRowDef="objectColumns"></tr>
             <tr mat-row *matRowDef="let row; columns: objectColumns"></tr>
           </table>
+          <mat-paginator #objPager [pageSize]="10" [pageSizeOptions]="[5, 10, 25, 100]" showFirstLastButtons></mat-paginator>
         </mat-expansion-panel>
 
         <mat-expansion-panel [expanded]="true">
           <mat-expansion-panel-header><mat-panel-title><mat-icon>history</mat-icon>{{ 'onboarding.runsTitle' | translate }}</mat-panel-title></mat-expansion-panel-header>
-          <table mat-table [dataSource]="runs" class="full">
+          <table mat-table [dataSource]="runsDS" class="full">
             <ng-container matColumnDef="startedDate"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.lastRun' | translate }}</th><td mat-cell *matCellDef="let r">{{ r.StartedDate | date: 'MM/dd/yyyy hh:mm a' }}</td></ng-container>
             <ng-container matColumnDef="action"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.action' | translate }}</th><td mat-cell *matCellDef="let r">{{ r.Action }}</td></ng-container>
             <ng-container matColumnDef="result"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.result' | translate }}</th>
@@ -150,6 +151,7 @@
             <tr mat-header-row *matHeaderRowDef="runColumns"></tr>
             <tr mat-row *matRowDef="let row; columns: runColumns"></tr>
           </table>
+          <mat-paginator #runPager [pageSize]="10" [pageSizeOptions]="[5, 10, 25, 100]" showFirstLastButtons></mat-paginator>
         </mat-expansion-panel>
       </mat-accordion>
     </mat-card-content>

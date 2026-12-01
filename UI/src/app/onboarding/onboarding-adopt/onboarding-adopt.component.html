@@ -12,7 +12,7 @@
       <p class="intro"><mat-icon>info</mat-icon>{{ 'onboarding.adoptIntro' | translate }}</p>
       <div class="section-title"><mat-icon>groups</mat-icon><span>{{ 'onboarding.adoptCandidates' | translate }}</span></div>
       <div class="table-scroll">
-        <table mat-table [dataSource]="candidates" [trackBy]="trackByErp" class="full">
+        <table mat-table [dataSource]="candidatesDS" [trackBy]="trackByErp" class="full">
           <ng-container matColumnDef="erp"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.customer' | translate }}</th><td mat-cell *matCellDef="let c"><strong>{{ c.ERPCustomerID }}</strong></td></ng-container>
           <ng-container matColumnDef="marketplace"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.marketplace' | translate }}</th><td mat-cell *matCellDef="let c">{{ c.MarketplaceCode }}</td></ng-container>
           <ng-container matColumnDef="routes"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.routesActive' | translate }}</th><td mat-cell *matCellDef="let c">{{ c.ActiveRoutes }} / {{ c.Routes }}</td></ng-container>
@@ -23,6 +23,7 @@
           <tr mat-row *matRowDef="let row; columns: candidateColumns" class="clickable" [class.selected]="row === selected" (click)="select(row)"></tr>
         </table>
       </div>
+      <mat-paginator #candPager [pageSize]="10" [pageSizeOptions]="[5, 10, 25, 100]" showFirstLastButtons></mat-paginator>
       <p class="muted" *ngIf="!loading && candidates.length === 0">{{ 'onboarding.noCandidates' | translate }}</p>
     </mat-card-content>
   </mat-card>
@@ -33,13 +34,13 @@
       <div class="form-row">
         <mat-form-field appearance="outline">
           <mat-label>{{ 'onboarding.template' | translate }}</mat-label>
-          <mat-select [(ngModel)]="templateKey" (selectionChange)="plan = null">
+          <mat-select [(ngModel)]="templateKey" (selectionChange)="closePlan()">
             <mat-option *ngFor="let t of templates" [value]="t.key">{{ t.displayName }} ({{ t.key }})</mat-option>
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>{{ 'onboarding.marketplaceLabel' | translate }}</mat-label>
-          <input matInput [(ngModel)]="label" (input)="plan = null" maxlength="100">
+          <input matInput [(ngModel)]="label" (input)="closePlan()" maxlength="100">
           <mat-hint>{{ 'onboarding.adoptLabelHint' | translate }}</mat-hint>
         </mat-form-field>
         <button mat-flat-button class="btn-main" (click)="makePlan()" [disabled]="!!busy || !templateKey || !label.trim()">
@@ -62,7 +63,7 @@
         </div>
 
         <div class="table-scroll">
-          <table mat-table [dataSource]="plan.items" class="full">
+          <table mat-table [dataSource]="planDS" class="full">
             <ng-container matColumnDef="action"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.action' | translate }}</th>
               <td mat-cell *matCellDef="let i"><span class="chip" [ngClass]="i.action.toLowerCase()">{{ i.action }}</span></td></ng-container>
             <ng-container matColumnDef="objectType"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.object' | translate }}</th><td mat-cell *matCellDef="let i">{{ i.objectType }}</td></ng-container>
@@ -76,8 +77,10 @@
             <tr mat-row *matRowDef="let row; columns: planColumns"></tr>
           </table>
         </div>
+        <mat-paginator #planPager [pageSize]="10" [pageSizeOptions]="[5, 10, 25, 100]" showFirstLastButtons></mat-paginator>
 
         <div class="adopt-bar">
+          <button mat-button (click)="closePlan()" [disabled]="!!busy">{{ 'onboarding.cancel' | translate }}</button>
           <mat-checkbox [(ngModel)]="reviewed" [disabled]="!plan.canApply">{{ 'onboarding.adoptReviewed' | translate }}</mat-checkbox>
           <button mat-flat-button class="btn-main" (click)="adopt()" [disabled]="!plan.canApply || !reviewed || !!busy">
             <mat-icon>how_to_reg</mat-icon>{{ 'onboarding.adopt' | translate }}

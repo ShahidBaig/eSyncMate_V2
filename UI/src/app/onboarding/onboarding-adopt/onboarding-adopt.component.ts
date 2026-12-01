@@ -1,11 +1,12 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatTableModule } from '@angular/material/table';
+import { MatTableDataSource, MatTableModule } from '@angular/material/table';
+import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -29,7 +30,7 @@ import { OnboardingHelpDialogComponent } from '../onboarding-help-dialog/onboard
   styleUrls: ['./onboarding-adopt.component.scss'],
   standalone: true,
   imports: [CommonModule, FormsModule, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, MatTooltipModule, MatProgressBarModule,
-            MatCheckboxModule, MatSelectModule, MatInputModule, MatFormFieldModule, MatDialogModule, TranslateModule],
+            MatCheckboxModule, MatSelectModule, MatInputModule, MatFormFieldModule, MatDialogModule, MatPaginatorModule, TranslateModule],
 })
 export class OnboardingAdoptComponent implements OnInit {
   candidates: any[] = [];
@@ -43,6 +44,12 @@ export class OnboardingAdoptComponent implements OnInit {
   plan: any = null;
   counts: { action: string; count: number }[] = [];
   reviewed = false;
+
+  // pages of 10 (as the other screens); the plan table only exists once a plan is made
+  candidatesDS = new MatTableDataSource<any>([]);
+  planDS = new MatTableDataSource<any>([]);
+  @ViewChild('candPager') set candPager(p: MatPaginator) { if (p) this.candidatesDS.paginator = p; }
+  @ViewChild('planPager') set planPager(p: MatPaginator) { if (p) this.planDS.paginator = p; }
 
   readonly candidateColumns = ['erp', 'marketplace', 'routes', 'flows', 'template'];
   readonly planColumns = ['action', 'objectType', 'name', 'existingId', 'reason'];
@@ -58,6 +65,7 @@ export class OnboardingAdoptComponent implements OnInit {
       next: (res) => {
         this.loading = false;
         this.candidates = res?.data || [];
+        this.candidatesDS.data = this.candidates;
         const erp = this.route.snapshot.queryParamMap.get('erp');
         const preset = erp ? this.candidates.find(c => c.ERPCustomerID === erp) : null;
         if (preset) this.select(preset);
@@ -89,10 +97,19 @@ export class OnboardingAdoptComponent implements OnInit {
         this.plan = res?.data || null;
         const items: any[] = this.plan?.items || [];
         items.sort((a, b) => this.rank(a.action) - this.rank(b.action));
+        this.planDS.data = items;
         this.counts = this.actionOrder.map(action => ({ action, count: items.filter(i => i.action === action).length })).filter(c => c.count > 0);
       },
       error: (err) => { this.busy = ''; this.error(err, 'The adopt plan could not be made.'); },
     });
+  }
+
+  // a plan only reads (one "Plan" line in the History); closing it changes nothing
+  closePlan(): void {
+    this.plan = null;
+    this.reviewed = false;
+    this.counts = [];
+    this.planDS.data = [];
   }
 
   adopt(): void {
