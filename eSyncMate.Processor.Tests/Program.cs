@@ -1314,6 +1314,9 @@ async Task OnboardingApiTests()
         // activation needs a passed check
         var l_Early = l_Controller.Activate(new() { ERPCustomerID = l_Erp });
         Check("activate before any check: refused", l_Early.Code != 200 && l_Early.Message.Contains("connection checks first"), l_Early.Message);
+        var l_EarlyRoute = l_Controller.ActivateRoute(new() { ERPCustomerID = l_Erp, RouteItemKey = "route.fullInventory" });
+        Check("activate ONE route before any check: refused the same way", l_EarlyRoute.Code != 200 && l_EarlyRoute.Message.Contains("connection checks first")
+            && Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp AND Status = 'Active'") == "0", l_EarlyRoute.Message);
 
         // the database connectors get the dev connection (the copied one has the old dev password), then the checks pass
         foreach (int l_Id in l_Objects.Where(o => o.Key.StartsWith("connector.")).Select(o => o.Value))
@@ -1352,6 +1355,48 @@ async Task OnboardingApiTests()
         Check($"deactivate: {l_Deactivate.Message}", l_Deactivate.Code == 200);
         Check("... every route In-Active without job, no recurring job left", Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp AND (Status <> 'In-Active' OR ISNULL(JobID, '') <> '')") == "0"
             && RecurringJobsOf(l_RouteIds).Count == 0, string.Join(", ", RecurringJobsOf(l_RouteIds)));
+
+        // ONE route of a flow (customer page route buttons): the other routes keep their status
+        long l_BigFlow = long.Parse(Text(@"SELECT TOP 1 F.Id FROM dbo.Flows F JOIN dbo.FlowDetails FD ON FD.FlowId = F.Id AND ISNULL(FD.Status, '') <> 'DELETED'
+            WHERE F.CustomerID = @erp GROUP BY F.Id ORDER BY COUNT(*) DESC, F.Id"));
+        List<int> l_FlowRoutes = Text($"SELECT STRING_AGG(RouteId, ',') FROM dbo.FlowDetails WHERE FlowId = {l_BigFlow} AND ISNULL(Status, '') <> 'DELETED'").Split(',').Select(int.Parse).ToList();
+        string l_OneKey = l_Objects.First(o => o.Key.StartsWith("route.") && o.Value == l_FlowRoutes[0]).Key;
+        string l_FlowKey = l_Objects.First(o => o.Key.StartsWith("flow.") && o.Value == l_BigFlow).Key;
+        int l_One = l_FlowRoutes[0];
+        string l_Others = string.Join(",", l_FlowRoutes.Skip(1));
+        string RouteState(int id) => Text($"SELECT Status + '|' + IIF(ISNULL(JobID, '') = '', 'nojob', 'job') FROM dbo.Routes WHERE Id = {id}");
+        Check($"the test flow has several routes ({l_FlowRoutes.Count}, {l_FlowKey})", l_FlowRoutes.Count >= 2);
+
+        var l_RouteOn = l_Controller.ActivateRoute(new() { ERPCustomerID = l_Erp, RouteItemKey = l_OneKey });
+        Check($"activateRoute: {l_RouteOn.Message}", l_RouteOn.Code == 200, l_RouteOn.Message);
+        Check("... only that route Active with its job; the other routes of the flow stay In-Active without job", RouteState(l_One) == "Active|job"
+            && Text($"SELECT COUNT(*) FROM dbo.Routes WHERE Id IN ({l_Others}) AND (Status <> 'In-Active' OR ISNULL(JobID, '') <> '')") == "0",
+            string.Join(" ", l_FlowRoutes.Select(r => $"{r}={RouteState(r)}")));
+        Check("... flow row Active, its flow rows match the routes, no other route of the customer switched on",
+            Text($"SELECT Status FROM dbo.Flows WHERE Id = {l_BigFlow}") == "Active"
+            && Text($"SELECT COUNT(*) FROM dbo.FlowDetails WHERE FlowId = {l_BigFlow} AND ISNULL(Status, '') <> 'DELETED' AND Status <> IIF(RouteId = {l_One}, 'Active', 'In-Active')") == "0"
+            && Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp AND Status = 'Active'") == "1"
+            && Text($"SELECT COUNT(*) FROM dbo.FlowDetails WHERE FlowId = {l_BigFlow} AND ISNULL(Status, '') <> 'DELETED'") == l_FlowRoutes.Count.ToString());
+        Check("... exactly one recurring job (that route)", RecurringJobsOf(l_RouteIds).Select(j => j.Substring(0, j.IndexOf(']') + 1)).Distinct().SequenceEqual(new[] { $"Route [{l_One}]" }),
+            string.Join(", ", RecurringJobsOf(l_RouteIds)));
+
+        var l_FlowRest = l_Controller.Activate(new() { ERPCustomerID = l_Erp, FlowItemKey = l_FlowKey });
+        Check($"then the flow button: every route of the flow Active ({l_FlowRest.Message})", l_FlowRest.Code == 200
+            && Text($"SELECT COUNT(*) FROM dbo.Routes WHERE Id IN ({string.Join(",", l_FlowRoutes)}) AND (Status <> 'Active' OR ISNULL(JobID, '') = '')") == "0");
+
+        var l_RouteOff = l_Controller.DeactivateRoute(new() { ERPCustomerID = l_Erp, RouteItemKey = l_OneKey });
+        Check($"deactivateRoute: {l_RouteOff.Message}", l_RouteOff.Code == 200 && RouteState(l_One) == "In-Active|nojob"
+            && Text($"SELECT COUNT(*) FROM dbo.Routes WHERE Id IN ({l_Others}) AND (Status <> 'Active' OR ISNULL(JobID, '') = '')") == "0"
+            && Text($"SELECT Status FROM dbo.Flows WHERE Id = {l_BigFlow}") == "Active", string.Join(" ", l_FlowRoutes.Select(r => $"{r}={RouteState(r)}")));
+        Check("route buttons refuse a route that is not the customer's, and an empty route",
+            l_Controller.ActivateRoute(new() { ERPCustomerID = l_Erp, RouteItemKey = "route.notThere" }).Code != 200
+            && l_Controller.ActivateRoute(new() { ERPCustomerID = "KNO8068", RouteItemKey = l_OneKey }).Code != 200
+            && l_Controller.ActivateRoute(new() { ERPCustomerID = l_Erp }).Code != 200);
+
+        var l_FlowOff = l_Controller.Deactivate(new() { ERPCustomerID = l_Erp, FlowItemKey = l_FlowKey });
+        Check($"flow button off: every route of the flow In-Active again ({l_FlowOff.Message})", l_FlowOff.Code == 200
+            && Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp AND (Status <> 'In-Active' OR ISNULL(JobID, '') <> '')") == "0"
+            && Text($"SELECT Status FROM dbo.Flows WHERE Id = {l_BigFlow}") == "In-Active" && RecurringJobsOf(l_RouteIds).Count == 0);
 
         // a test run of an In-Active route: queued (in memory, never run here), status unchanged
         var l_TestRun = l_Controller.TestRun(new() { ERPCustomerID = l_Erp, RouteItemKey = "route.fullInventory" });

@@ -66,6 +66,9 @@ namespace eSyncMate.Processor.Controllers
             /// <summary>flow.&lt;id&gt;; empty = every flow of the customer.</summary>
             public string? FlowItemKey { get; set; }
 
+            /// <summary>Task 00011: one route of a flow (route.&lt;key&gt;) for activateRoute / deactivateRoute.</summary>
+            public string? RouteItemKey { get; set; }
+
             /// <summary>Activate without a passed connection check (logged).</summary>
             public bool Force { get; set; }
         }
@@ -182,6 +185,20 @@ namespace eSyncMate.Processor.Controllers
 
         [HttpPost("deactivate")]
         public Answer Deactivate([FromBody] FlowStatusRequest body) => Flows(body, false);
+
+        [HttpPost("activateRoute")]
+        public Answer ActivateRoute([FromBody] FlowStatusRequest body) => OneRoute(body, true);
+
+        [HttpPost("deactivateRoute")]
+        public Answer DeactivateRoute([FromBody] FlowStatusRequest body) => OneRoute(body, false);
+
+        // Task 00011: one route only; the other routes of its flow keep their status
+        private Answer OneRoute(FlowStatusRequest body, bool active)
+        {
+            if (string.IsNullOrWhiteSpace(body.RouteItemKey)) return Fail("No route given.");
+            ProvisioningFlows.Outcome l_Outcome = ProvisioningFlows.SetRouteStatus(CommonUtils.ConnectionString, body.ERPCustomerID, body.RouteItemKey, active, body.Force, UserNo, _config, _logger);
+            return new Answer { Code = l_Outcome.Success ? (int)ResponseCodes.Success : (int)ResponseCodes.Error, Message = l_Outcome.Message, Data = l_Outcome.Flows };
+        }
 
         private Answer Flows(FlowStatusRequest body, bool active)
         {

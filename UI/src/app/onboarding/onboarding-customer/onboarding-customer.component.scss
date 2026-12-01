@@ -206,6 +206,9 @@
   .pill-on:hover:not([disabled]) { background: #15803d !important; }
   .pill-off { color: #dc2626 !important; border: 1.5px solid #dc2626 !important; background: #fff !important; }
   .pill-off:hover:not([disabled]) { background: #dc2626 !important; color: #fff !important; }
+  .pill-sm { height: 30px !important; line-height: 30px !important; padding: 0 12px !important; font-size: 12px !important; margin-right: 8px;
+    mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    mat-spinner { display: inline-block; margin-right: 4px; vertical-align: middle; } }
   .pill[disabled] { background: #e2e8f0 !important; color: #94a3b8 !important; border-color: #e2e8f0 !important; }
 
   .run-now {
@@ -232,6 +235,7 @@
     color: #991b1b;
 
     &.active { border-color: #16a34a; background: #dcfce7; color: #166534; }
+    &.partly { border-color: #d97706; background: #fef3c7; color: #92400e; }
   }
 
   .full { width: 100%; }

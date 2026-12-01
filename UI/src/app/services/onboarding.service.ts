@@ -46,6 +46,9 @@ export class OnboardingService {
   testRun(erpCustomerId: string, routeItemKey: string) { return this.post('testRun', { erpCustomerId, routeItemKey }); }
   activate(erpCustomerId: string, flowItemKey: string | null, force = false) { return this.post<string[]>('activate', { erpCustomerId, flowItemKey, force }); }
   deactivate(erpCustomerId: string, flowItemKey: string | null) { return this.post<string[]>('deactivate', { erpCustomerId, flowItemKey }); }
+  // Task 00011: one route of a flow; the other routes keep their status
+  activateRoute(erpCustomerId: string, routeItemKey: string, force = false) { return this.post<string[]>('activateRoute', { erpCustomerId, routeItemKey, force }); }
+  deactivateRoute(erpCustomerId: string, routeItemKey: string) { return this.post<string[]>('deactivateRoute', { erpCustomerId, routeItemKey }); }
   customers() { return this.post<any[]>('customers'); }
   adoptCandidates() { return this.post<any[]>('adoptCandidates'); }
   customer(erpCustomerId: string) { return this.post<{ objects: any[]; runs: any[] }>('customer', { erpCustomerId }); }

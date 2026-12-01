@@ -522,3 +522,15 @@ Analyse the lead's two documents and produce one final development plan for revi
   ZZTEST01 (all In-Active -> all Run now greyed). Safe order for a new customer is now: Check connections -> activate one flow
   -> Run now on its active routes.
 - Overview document: customer page + Change keys screenshots replaced; Run now row, caption and safe-order text updated.
+
+### Step 49: activate / deactivate ONE route on the customer page (2026-12-01)
+- **Files changed**: Provisioning/ProvisioningFlows.cs (SetRouteStatus, CheckRefusal, FlowOfRoute; Load keeps each route's own status),
+  Controllers/OnboardingController.cs (POST activateRoute / deactivateRoute, RouteItemKey), Tests Program.cs (OnboardingApiTests +10 checks),
+  UI services/onboarding.service.ts, onboarding-customer.component.ts/.html/.scss, help dialog, en/es texts.
+- Route buttons send the whole flow to FlowsManager.UpdateFlow (it removes routes missing from the request), only the chosen route
+  changes; flow = Active while one route is Active. Same check rule / force offer, logged as Activate / Deactivate (the
+  CK_ProvisioningRuns_Action constraint is unchanged - no DB change, ClientRelease unchanged).
+- Flow buttons as before; a partly active flow shows "Partly active" (amber) and both Activate (the rest) and Deactivate (all).
+- Tests: OnboardingApiTests, CustomerPageTests, TestRunTests ALL PASSED. Browser (Claude in Chrome) on ZZTEST01 (safe-pointed again
+  first): route on (forced) -> Partly active 1/3 + Run now enabled only there -> Run now queued -> flow Activate -> 3/3 -> one route
+  off -> 2/3 -> flow Deactivate -> all In-Active, no JobID. GIF onboarding_per_route_activate.gif (browser downloads).

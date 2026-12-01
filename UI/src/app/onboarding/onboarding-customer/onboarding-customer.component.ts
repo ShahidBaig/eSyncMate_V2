@@ -51,7 +51,7 @@ export class OnboardingCustomerComponent implements OnInit {
   checks: any[] | null = null;
   lastCheckPassed = false;
   reapplyPlan: any = null;
-  forceOffer: { flowKey: string | null; message: string } | null = null;   // activation refused for a failed check
+  forceOffer: { flowKey: string | null; routeKey?: string; message: string } | null = null;   // activation refused for a failed check
 
   // Task 00011 [P7]: change keys / values = a re-apply with the values typed here (blank secret = keep the stored one)
   fields: any[] = [];
@@ -188,6 +188,29 @@ export class OnboardingCustomerComponent implements OnInit {
       },
       error: (err) => { this.busy = ''; this.error(err, 'The flows could not be changed.'); },
     });
+  }
+
+  // one route of a flow (the other routes keep their status); same check rule and force offer as for flows
+  setRoute(routeKey: string, active: boolean, force = false): void {
+    this.forceOffer = null;
+    this.busy = (active ? 'activate:' : 'deactivate:') + routeKey;
+    const call = active ? this.onboarding.activateRoute(this.erp, routeKey, force) : this.onboarding.deactivateRoute(this.erp, routeKey);
+    call.subscribe({
+      next: (res) => {
+        this.busy = '';
+        if (res?.code === 200) this.ok(res.message);
+        else if (active && !force && /check/i.test(res?.message || '')) this.forceOffer = { flowKey: null, routeKey, message: res.message };
+        else this.warn(res?.message);
+        this.load();
+      },
+      error: (err) => { this.busy = ''; this.error(err, 'The route could not be changed.'); },
+    });
+  }
+
+  forceActivate(): void {
+    if (!this.forceOffer) return;
+    if (this.forceOffer.routeKey) this.setRoute(this.forceOffer.routeKey, true, true);
+    else this.setFlow(this.forceOffer.flowKey, true, true);
   }
 
   // ---------------------------------------------------------------- re-apply (plan first)
