@@ -101,7 +101,10 @@
     border-radius: 8px;
 
     .values-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
-    .values-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 16px; align-items: start; }
+    // two wide columns over the whole panel: full labels and long keys / URLs stay readable (one column on narrow screens)
+    .values-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; align-items: start; }
+    .values-grid mat-form-field { width: 100%; }
+    @media (max-width: 900px) { .values-grid { grid-template-columns: minmax(0, 1fr); } }
     .reason { color: #64748b; font-size: 12px; }
     .buttons { display: flex; justify-content: flex-end; gap: 8px; }
   }
