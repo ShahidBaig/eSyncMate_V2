@@ -186,6 +186,8 @@ namespace eSyncMate.DB
         /// <summary>
         /// TODO: Update summary.
         /// </summary>
+        private const int MaxConnectionRetries = 3;
+
         private bool OpenConnection(bool p_IsSetRole = true, bool p_IsConnectionCheck = true)
         {
             try
@@ -213,11 +215,15 @@ namespace eSyncMate.DB
                     throw;
                 }
 
-                // If m_ConnectionTries > 5 Then
-                // Throw
-                // End If
+                // Task 00011: retry a few times, then give up - without the limit a wrong password recursed until a stack overflow
+                // (the worker process hung, the route never logged the error)
+                if (m_ConnectionTries >= MaxConnectionRetries)
+                {
+                    m_ConnectionTries = 0;
+                    throw;
+                }
 
-                // m_ConnectionTries += 1
+                m_ConnectionTries += 1;
                 return OpenConnection(p_IsSetRole);
             }
             catch

@@ -623,3 +623,37 @@ lost its tick after the keys were cleared.
 Also: the plan's payload is ignored by BOTH serializers now (`[JsonIgnore]` Newtonsoft + System.Text.Json); new test: the plan
 serialized with the API's MVC Newtonsoft settings and with System.Text.Json holds no payload and no key.
 
+
+## Stage 6 - P5-03 customer page (2026-12-01)
+
+`onboarding/onboarding-customer` (route `edi/onboarding/customer/:erp`, DeveloperGuard; rows on the list page open it):
+- header from the registry (label, template + version, mode Provisioned / Adopted, objects) - `customer` now returns it as `Customer`;
+- **Check connections** - one line per check (ok / failed + detail, secrets masked);
+- **Re-apply template** - plan first (sends only template / id / label: the API keeps the customer's own warehouses and the
+  optional routes it has), then Apply; "Also restore fields changed on the Setup screens" re-plans with `restoreChangedOutside`;
+  Apply only when the plan has a Create / Update (changed-outside fields on No change rows are only shown);
+- **Flows and routes** - each flow with its routes (schedule, status, job); Activate / Deactivate per flow and all; an activation
+  refused for a failed check offers "Activate anyway (logged)" in the page (no browser dialog); **Test run** per route;
+- **Objects owned by onboarding** (type, name #id, status, origin, template version, row still there) and **History** (runs).
+
+Planner: a re-apply with no optional routes given keeps the optional routes the customer already has (before: they were planned
+away). Test `CustomerPage`: Shopify ZZPAGESHOP with one optional route + warehouse -> bare plan all No change, keeps both, adds none.
+
+**Safe demo** (`demo create`): every REST connector of ZZDEMO01 is pointed at `http://localhost:59999/` right after it is made, so
+checks, test runs and activated routes of the demo can never call SPARS or a marketplace (dev holds production keys).
+`demo remove` also deletes what test runs / activations leave (RouteLog, RouteData, Notifications, FlowHistory, batch rows).
+
+Checked in the browser on dev (ZZDEMO01): checks 0/3 (localhost refused, SQL login - known dev connector 23); Activate refused ->
+Activate anyway -> flow + 4 routes Active with jobs -> Deactivate -> In-Active, 0 recurring jobs left in Hangfire; test run ->
+notification "Test run completed", route stays In-Active; re-apply plan 36 No change with BaseUrl "changed outside" on the 8
+pointed connectors, Apply disabled; with restore 8 Update, Apply enabled (not applied); history lists every step. Removed after:
+0 ZZ rows, 0 logs / notifications / recurring jobs.
+
+**Bug found and fixed (core, not onboarding): `DBConnector.OpenConnection` called itself on every SqlException without a limit**
+(the limit was commented out). A wrong / rotated DB password in a connector made the RouteWorker recurse until a stack overflow:
+the process hung for minutes, the route logged nothing, the test-run notification stayed RUNNING. Now: 3 retries, then the
+SqlException is thrown and the route logs "Login failed ..." (worker done in ~1 s). Affects every route at the client after the
+next release - only in the failure case.
+
+Other fixes: Customer object had no name in the objects list; Developer test expected an empty DeveloperUsers table (a real
+developer is granted on dev now) - it checks only its own test users.

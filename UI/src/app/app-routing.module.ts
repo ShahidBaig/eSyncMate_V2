@@ -35,6 +35,7 @@ import { AlertConfigurationComponent } from './alert-configuration/alert-configu
 import { FlowsComponent } from './flows/flows.component';
 import { OnboardingComponent } from './onboarding/onboarding.component';
 import { OnboardingWizardComponent } from './onboarding/onboarding-wizard/onboarding-wizard.component';
+import { OnboardingCustomerComponent } from './onboarding/onboarding-customer/onboarding-customer.component';
 import { DeveloperGuard } from './guards/developer.guard';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { RoleManagementComponent } from './role-management/role-management.component';
@@ -217,6 +218,11 @@ const routes: Routes = [
     path: 'edi/onboarding/new',
     component: OnboardingWizardComponent,
     canActivate: [DeveloperGuard],   // Task 00011 [P5-02]: new customer wizard
+  },
+  {
+    path: 'edi/onboarding/customer/:erp',
+    component: OnboardingCustomerComponent,
+    canActivate: [DeveloperGuard],   // Task 00011 [P5-03]: one customer under onboarding
   },
   {
     path: 'edi/roles',

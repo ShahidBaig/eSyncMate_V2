@@ -383,3 +383,14 @@ Analyse the lead's two documents and produce one final development plan for revi
 
 ## Summary
 (fill at the end)
+
+### Step 36: Stage 6 - P5-03 customer page (2026-12-01)
+- **Files changed**: UI `onboarding/onboarding-customer/*` (new), `app-routing.module.ts` (route `edi/onboarding/customer/:erp`),
+  `onboarding.component.*` (rows clickable), en/es texts (inserted as text); `OnboardingController.cs` (Customer header, more object
+  columns, customer name); `ProvisioningPlanner.cs` (bare re-apply keeps own warehouses + optional routes); `eSyncMate.DB/DBConnector.cs`
+  (retry limit 3); Tests `Program.cs` (CustomerPage group, safe demo, demo cleanup, Developer cleanup check).
+- **What was done**: customer page with check, re-apply (plan then apply, restore option), flows activate / deactivate / force,
+  test run, objects, history. Browser-verified on dev with a safe demo (REST connectors -> localhost:59999). Details in README.
+- **Issues**: RouteWorker stack overflow on a failing DB login (infinite recursion in DBConnector) - fixed; Apply enabled with
+  nothing to apply - fixed; Customer object without name - fixed; Developer test cleanup check broken by the real grant - fixed.
+  Tests: Planner, ReApply, OnboardingApi, CustomerPage, Check, Developer, Apply all pass. Dev clean afterwards.

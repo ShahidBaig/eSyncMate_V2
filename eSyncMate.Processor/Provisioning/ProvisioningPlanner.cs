@@ -161,8 +161,11 @@ namespace eSyncMate.Processor.Provisioning
 
             // adopt: an optional route is taken when the customer has a route of that type
             HashSet<int> l_CustomerTypes = adopt ? new(l_Db.Table("SELECT DISTINCT TypeId FROM dbo.Routes WHERE CustomerName = @v AND ISNULL(Status, '') <> 'DELETED'", l_Erp).Rows.Cast<DataRow>().Select(r => Convert.ToInt32(r[0]))) : new();
+            // re-apply without a list (the customer page): the optional routes the customer has under onboarding stay
+            bool l_KeepOwnedOptional = l_Registered != null && request.OptionalRoutes.Count == 0;
             List<TemplateRoute> l_Routes = l_Template.Routes.Where(r => !r.Optional || request.OptionalRoutes.Contains(r.Id, StringComparer.OrdinalIgnoreCase)
-                                                                       || (adopt && Enum.TryParse<RouteTypesEnum>(r.RouteType, out RouteTypesEnum l_Type) && l_CustomerTypes.Contains((int)l_Type))).ToList();
+                                                                       || (adopt && Enum.TryParse<RouteTypesEnum>(r.RouteType, out RouteTypesEnum l_Type) && l_CustomerTypes.Contains((int)l_Type))
+                                                                       || (l_KeepOwnedOptional && l_Owned.ContainsKey("route." + r.Id))).ToList();
             HashSet<string> l_RouteIds = new(l_Routes.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
             HashSet<string> l_ConnectorIds = new(l_Routes.SelectMany(r => new[] { r.Source.Connector, r.Destination.Connector }), StringComparer.OrdinalIgnoreCase);
             List<TemplateConnector> l_Connectors = l_Template.Connectors.Where(c => l_ConnectorIds.Contains(c.Id)).ToList();
@@ -172,8 +175,8 @@ namespace eSyncMate.Processor.Provisioning
             // ---------------------------------------------------------------- warehouses
             List<ProvisioningWarehouse> l_Warehouses = request.Warehouses.Select(w => new ProvisioningWarehouse { WHSID = (w.WHSID ?? "").Trim().ToUpperInvariant(), Target = (w.Target ?? "").Trim() }).ToList();
 
-            // adopt without warehouses given: the customer's own ship-node rows
-            if (adopt && l_Warehouses.Count == 0 && l_Template.Warehouses != null && TemplateWarehouses.Tables.Contains(l_Template.Warehouses.Table))
+            // adopt / re-apply without warehouses given: the customer's own ship-node rows (the screen does not ask again)
+            if ((adopt || l_Registered != null) && l_Warehouses.Count == 0 && l_Template.Warehouses != null && TemplateWarehouses.Tables.Contains(l_Template.Warehouses.Table))
                 l_Warehouses = l_Db.Table($"SELECT WHSID, ShipNode FROM dbo.[{l_Template.Warehouses.Table}] WHERE CustomerID = @v ORDER BY WHSID", l_Erp).Rows.Cast<DataRow>()
                                    .Select(r => new ProvisioningWarehouse { WHSID = Convert.ToString(r["WHSID"])!.Trim().ToUpperInvariant(), Target = Convert.ToString(r["ShipNode"])!.Trim() }).ToList();
 

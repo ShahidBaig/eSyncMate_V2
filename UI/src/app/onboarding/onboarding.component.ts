@@ -58,6 +58,10 @@ export class OnboardingComponent implements OnInit {
     this.router.navigate(['edi/onboarding/new'], { queryParams: template ? { template: template.key } : {} });
   }
 
+  openCustomer(row: any): void {
+    this.router.navigate(['edi/onboarding/customer', row.ERPCustomerID]);
+  }
+
   trackByKey = (_: number, t: any) => t?.key;
 
   private showError(err: any, what: string): void {

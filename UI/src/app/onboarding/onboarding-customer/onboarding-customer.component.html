@@ -1,0 +1,129 @@
+<h2 class="page-title">
+  <mat-icon>person</mat-icon><span class="title-text">{{ erp }}</span>
+  <button mat-stroked-button class="back-btn" (click)="back()"><mat-icon>arrow_back</mat-icon>{{ 'onboarding.backToList' | translate }}</button>
+</h2>
+
+<div class="customer-page">
+  <mat-progress-bar [style.visibility]="loading || busy ? 'visible' : 'hidden'" mode="indeterminate" color="accent"></mat-progress-bar>
+
+  <!-- header and actions -->
+  <mat-card *ngIf="header">
+    <mat-card-content>
+      <div class="head">
+        <div class="facts">
+          <div><span class="label">{{ 'onboarding.marketplaceLabel' | translate }}</span>{{ header.MarketplaceLabel }}</div>
+          <div><span class="label">{{ 'onboarding.template' | translate }}</span>{{ header.TemplateKey }} <span class="version">{{ header.TemplateVersion }}</span></div>
+          <div><span class="label">{{ 'onboarding.mode' | translate }}</span><span class="chip" [class.adopted]="header.Mode === 'Adopted'">{{ header.Mode }}</span></div>
+          <div><span class="label">{{ 'onboarding.objects' | translate }}</span>{{ objects.length }}</div>
+        </div>
+        <div class="actions">
+          <button mat-flat-button class="btn-main" (click)="check()" [disabled]="!!busy"><mat-icon>network_check</mat-icon>{{ 'onboarding.checkConnections' | translate }}</button>
+          <button mat-stroked-button (click)="planReapply()" [disabled]="!!busy" [matTooltip]="'onboarding.reapplyHint' | translate"><mat-icon>sync</mat-icon>{{ 'onboarding.reapply' | translate }}</button>
+          <button mat-icon-button (click)="load()" [disabled]="!!busy" [matTooltip]="'onboarding.refresh' | translate"><mat-icon>refresh</mat-icon></button>
+        </div>
+      </div>
+
+      <!-- check results -->
+      <div class="checks" *ngIf="checks">
+        <div class="check" *ngFor="let c of checks" [class.ok]="c.ok">
+          <mat-icon>{{ c.ok ? 'check_circle' : 'cancel' }}</mat-icon>
+          <span class="kind">{{ c.kind }}</span><span class="detail">{{ c.detail }}</span>
+        </div>
+      </div>
+
+      <!-- re-apply plan -->
+      <div class="reapply" *ngIf="reapplyPlan">
+        <div class="reapply-head">
+          <strong>{{ 'onboarding.reapply' | translate }}:</strong> {{ reapplyPlan.summary }}
+          <mat-checkbox [(ngModel)]="restoreChanged" (change)="planReapply()">{{ 'onboarding.restoreChanged' | translate }}</mat-checkbox>
+        </div>
+        <div class="messages errors" *ngIf="reapplyPlan.errors?.length"><div *ngFor="let e of reapplyPlan.errors"><mat-icon>error</mat-icon>{{ e }}</div></div>
+        <div class="messages warnings" *ngIf="reapplyPlan.warnings?.length"><div *ngFor="let w of reapplyPlan.warnings"><mat-icon>warning</mat-icon>{{ w }}</div></div>
+        <div class="change" *ngFor="let i of reapplyChanges">
+          <span class="chip" [ngClass]="i.action === 'No change' ? 'nochange' : i.action.toLowerCase()">{{ i.action }}</span> {{ i.objectType }} {{ i.name }}
+          <span class="reason">{{ i.reason }}</span>
+          <span class="reason" *ngIf="i.changedOutside?.length"> · {{ 'onboarding.changedOutside' | translate }}: {{ i.changedOutside.join(', ') }}</span>
+        </div>
+        <div class="buttons">
+          <button mat-button (click)="reapplyPlan = null">{{ 'onboarding.cancel' | translate }}</button>
+          <button mat-flat-button class="btn-main" (click)="applyReapply()" [disabled]="!reapplyPlan.canApply || !!busy || !reapplyHasWork">{{ 'onboarding.applyReapply' | translate }}</button>
+        </div>
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <!-- flows -->
+  <mat-card *ngIf="header">
+    <mat-card-content>
+      <div class="section-title">
+        <mat-icon>account_tree</mat-icon><span>{{ 'onboarding.flowsTitle' | translate }}</span>
+        <span class="spacer"></span>
+        <button mat-stroked-button (click)="setFlow(null, true)" [disabled]="!!busy"><mat-icon>play_arrow</mat-icon>{{ 'onboarding.activateAll' | translate }}</button>
+        <button mat-stroked-button (click)="setFlow(null, false)" [disabled]="!!busy"><mat-icon>stop</mat-icon>{{ 'onboarding.deactivateAll' | translate }}</button>
+      </div>
+      <p class="hint" *ngIf="!lastCheckPassed"><mat-icon>info</mat-icon>{{ 'onboarding.activateNeedsCheck' | translate }}</p>
+      <div class="messages warnings force" *ngIf="forceOffer">
+        <div><mat-icon>warning</mat-icon>{{ forceOffer.message }}</div>
+        <div class="force-buttons">
+          <button mat-button (click)="forceOffer = null">{{ 'onboarding.cancel' | translate }}</button>
+          <button mat-stroked-button color="warn" (click)="setFlow(forceOffer.flowKey, true, true)" [disabled]="!!busy">{{ 'onboarding.forceActivate' | translate }}</button>
+        </div>
+      </div>
+
+      <div class="flow" *ngFor="let f of flows; trackBy: trackByKey">
+        <div class="flow-head">
+          <span class="flow-name">{{ f.name }}</span>
+          <span class="status" [class.active]="f.status === 'Active'">{{ f.status }}</span>
+          <span class="spacer"></span>
+          <button mat-button *ngIf="f.status !== 'Active'" (click)="setFlow(f.key, true)" [disabled]="!!busy"><mat-icon>play_arrow</mat-icon>{{ 'onboarding.activate' | translate }}</button>
+          <button mat-button *ngIf="f.status === 'Active'" (click)="setFlow(f.key, false)" [disabled]="!!busy"><mat-icon>stop</mat-icon>{{ 'onboarding.deactivate' | translate }}</button>
+        </div>
+        <div class="route" *ngFor="let r of f.routes; trackBy: trackByKey">
+          <span class="route-name">{{ r.Name }}</span>
+          <span class="schedule">{{ scheduleText(r) }}</span>
+          <span class="status" [class.active]="r.Status === 'Active'">{{ r.Status }}</span>
+          <span class="job" *ngIf="r.JobID" [matTooltip]="r.JobID">job</span>
+          <span class="spacer"></span>
+          <button mat-button (click)="testRun(r)" [disabled]="!!busy" [matTooltip]="'onboarding.testRunHint' | translate">
+            <mat-icon>science</mat-icon>{{ 'onboarding.testRun' | translate }}
+          </button>
+        </div>
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <!-- objects and runs -->
+  <mat-card *ngIf="header">
+    <mat-card-content>
+      <mat-accordion multi>
+        <mat-expansion-panel>
+          <mat-expansion-panel-header><mat-panel-title><mat-icon>inventory_2</mat-icon>{{ 'onboarding.objectsTitle' | translate }} ({{ objects.length }})</mat-panel-title></mat-expansion-panel-header>
+          <table mat-table [dataSource]="objects" class="full">
+            <ng-container matColumnDef="objectType"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.object' | translate }}</th><td mat-cell *matCellDef="let o">{{ o.ObjectType }}</td></ng-container>
+            <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.name' | translate }}</th><td mat-cell *matCellDef="let o">{{ o.Name }} <span class="id">#{{ o.ObjectId }}</span></td></ng-container>
+            <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>Status</th><td mat-cell *matCellDef="let o">{{ o.Status }}</td></ng-container>
+            <ng-container matColumnDef="origin"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.origin' | translate }}</th><td mat-cell *matCellDef="let o">{{ o.Origin }}</td></ng-container>
+            <ng-container matColumnDef="version"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.template' | translate }}</th><td mat-cell *matCellDef="let o">{{ o.TemplateVersion }}</td></ng-container>
+            <ng-container matColumnDef="row"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.row' | translate }}</th>
+              <td mat-cell *matCellDef="let o"><mat-icon class="row-icon" [class.missing]="!o.RowExists">{{ o.RowExists ? 'check' : 'report' }}</mat-icon></td></ng-container>
+            <tr mat-header-row *matHeaderRowDef="objectColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: objectColumns"></tr>
+          </table>
+        </mat-expansion-panel>
+
+        <mat-expansion-panel [expanded]="true">
+          <mat-expansion-panel-header><mat-panel-title><mat-icon>history</mat-icon>{{ 'onboarding.runsTitle' | translate }}</mat-panel-title></mat-expansion-panel-header>
+          <table mat-table [dataSource]="runs" class="full">
+            <ng-container matColumnDef="startedDate"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.lastRun' | translate }}</th><td mat-cell *matCellDef="let r">{{ r.StartedDate | date: 'MM/dd/yyyy hh:mm a' }}</td></ng-container>
+            <ng-container matColumnDef="action"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.action' | translate }}</th><td mat-cell *matCellDef="let r">{{ r.Action }}</td></ng-container>
+            <ng-container matColumnDef="result"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.result' | translate }}</th>
+              <td mat-cell *matCellDef="let r"><span class="chip" [ngClass]="(r.Result || '').toLowerCase()">{{ r.Result }}</span></td></ng-container>
+            <ng-container matColumnDef="summary"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.summary' | translate }}</th><td mat-cell *matCellDef="let r" class="summary">{{ r.Summary }}</td></ng-container>
+            <tr mat-header-row *matHeaderRowDef="runColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: runColumns"></tr>
+          </table>
+        </mat-expansion-panel>
+      </mat-accordion>
+    </mat-card-content>
+  </mat-card>
+</div>

@@ -97,11 +97,37 @@ if (args.Length > 1 && args[0].Equals("demo", StringComparison.OrdinalIgnoreCase
         }, 1);
         Console.WriteLine(l_Demo.Message);
         foreach (var l_Object in l_Demo.Objects.Where(o => o.Key.StartsWith("route.") || o.Key == "customer")) Console.WriteLine($"  {l_Object.Key} = {l_Object.Value}");
+
+        // SAFE DEMO: every REST connector of the demo customer points at localhost:59999 (nothing listens there), so a check,
+        // a test run or an activated route of the demo can never reach SPARS or a marketplace (the dev keys are production copies)
+        int l_Pointed = 0;
+        foreach (int l_ConnectorId in l_Demo.Objects.Where(o => o.Key.StartsWith("connector.")).Select(o => o.Value))
+        {
+            using var l_Read = new System.Data.SqlClient.SqlConnection(l_Dev);
+            l_Read.Open();
+            string l_Stored = Convert.ToString(new System.Data.SqlClient.SqlCommand($"SELECT Data FROM dbo.Connectors WHERE Id = {l_ConnectorId}", l_Read).ExecuteScalar()) ?? "";
+            var l_Data = Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(l_Stored, CommonUtils.EncryptionKey) ?? "{}");
+            if ((string?)l_Data["ConnectivityType"] != "Rest") continue;
+            l_Data["BaseUrl"] = "http://localhost:59999/";
+            using var l_Write = new System.Data.SqlClient.SqlCommand("UPDATE dbo.Connectors SET Data = @d WHERE Id = @id", l_Read);
+            l_Write.Parameters.AddWithValue("@d", eSyncMate.Processor.Helpers.EncryptionHelper.EncryptConnectorData(l_Data.ToString(Newtonsoft.Json.Formatting.None), CommonUtils.EncryptionKey));
+            l_Write.Parameters.AddWithValue("@id", l_ConnectorId);
+            l_Write.ExecuteNonQuery();
+            l_Pointed++;
+        }
+        Console.WriteLine($"  SAFE: {l_Pointed} REST connectors of the demo point at http://localhost:59999/ (nothing outside is ever called)");
         return l_Demo.Success ? 0 : 1;
     }
     using var l_Connection = new System.Data.SqlClient.SqlConnection(l_Dev);
     using var l_Command = new System.Data.SqlClient.SqlCommand(@"
         DECLARE @erp VARCHAR(50) = 'ZZDEMO01'; DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+        -- what a test run / activation of the demo leaves behind
+        DELETE FROM dbo.RouteLog WHERE RouteId IN (SELECT Id FROM dbo.Routes WHERE CustomerName = @erp);
+        DELETE FROM dbo.RouteData WHERE RouteId IN (SELECT Id FROM dbo.Routes WHERE CustomerName = @erp);
+        DELETE FROM dbo.Notifications WHERE RouteId IN (SELECT Id FROM dbo.Routes WHERE CustomerName = @erp);
+        DELETE FROM dbo.FlowHistory WHERE FlowId IN (SELECT Id FROM dbo.Flows WHERE CustomerID = @erp);
+        DELETE FROM dbo.InventoryBatchWiseFeedDetail WHERE CustomerID = @erp; DELETE FROM dbo.InventoryBatchWise WHERE CustomerID = @erp;
+        DELETE FROM dbo.SCSInventoryFeed WHERE CustomerID = @erp;
         DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
         DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
         DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
@@ -166,6 +192,7 @@ if (RunGroup("AdoptTests")) AdoptTests();
 if (RunGroup("CheckTests")) await CheckTests();
 if (RunGroup("DeveloperTests")) await DeveloperTests();
 if (RunGroup("OnboardingApiTests")) await OnboardingApiTests();
+if (RunGroup("CustomerPageTests")) CustomerPageTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -723,6 +750,60 @@ void TestRunTests()
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
 }
 
+// ── Task 00011 [P5-03]: what the customer page sends - a bare re-apply keeps the customer's optional routes and warehouses
+//    (dev: Shopify test customer ZZPAGESHOP, removed afterwards) ──
+void CustomerPageTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P5-03] Customer page: bare re-apply ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    const string l_Erp = "ZZPAGESHOP";
+
+    string Text(string sql)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        l_Command.Parameters.AddWithValue("@erp", l_Erp);
+        l_Connection.Open();
+        return Convert.ToString(l_Command.ExecuteScalar()) ?? "";
+    }
+
+    void Remove() => Text(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+        DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
+        DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+        DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
+        DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
+        DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
+        DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+        DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc; SELECT 1;");
+
+    Remove();
+    try
+    {
+        var l_Template = eSyncMate.Processor.Provisioning.TemplateLoader.Get("shopify")!;
+        var l_Request = new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = "shopify", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Page Shop", OptionalRoutes = { "shopifyGetCancelledOrders" } };
+        foreach (var f in l_Template.Fields) l_Request.Values[f.Key] = f.Default ?? (f.Type == "url" ? "https://zz-page.myshopify.com/admin/api/2026-10/" : "zz-fake-" + f.Key + "-0123456789");
+        l_Request.Warehouses.Add(new() { WHSID = "L10", Target = "ZZNODE" });
+        var l_Made = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Apply(l_Request, 1);
+        Check("Shopify test customer with one optional route created", l_Made.Success && l_Made.Objects.ContainsKey("route.shopifyGetCancelledOrders"), l_Made.Message);
+
+        // exactly what the customer page sends: template, id, label - no values, warehouses or optional routes
+        var l_Bare = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey)
+            .Plan(new() { TemplateKey = "shopify", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Page Shop" });
+        Check($"bare re-apply plan: all No change ({l_Bare.Summary})", l_Bare.CanApply && l_Bare.Items.All(i => i.Action == "No change"), string.Join(" | ", l_Bare.Errors.Concat(l_Bare.Items.Where(i => i.Action != "No change").Select(i => i.ItemKey + " " + i.Action))));
+        Check("... keeps the optional route it has, adds none it does not have", l_Bare.Items.Any(i => i.ItemKey == "route.shopifyGetCancelledOrders")
+            && !l_Bare.Items.Any(i => i.ItemKey == "route.shopifyCancellationLines" || i.ItemKey == "route.walmartSendCancellationsToErp"));
+        Check("... keeps its warehouse", l_Bare.Items.Any(i => i.ItemKey == "shipNode.L10"));
+    }
+    finally
+    {
+        Remove();
+    }
+
+    Check("the test customer is removed again", Text("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp") == "0");
+}
+
 // ── Task 00011 [P4-08]: the onboarding API end to end on dev (customer ZZAPIKNOT, developer ZZDEVAPI; removed afterwards).
 //    Hangfire uses an IN-MEMORY storage with no server (jobs are recorded, never run); checks use the fake network. ──
 async Task OnboardingApiTests()
@@ -881,6 +962,15 @@ async Task OnboardingApiTests()
         var l_Re = l_Controller.ReApply(new() { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Api Knot", Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } } });
         Check($"reapply without secrets: {l_Re.Message}", l_Re.Code == 200);
         Check("adopt of an onboarded customer: refused", l_Controller.Adopt(Request()).Code != 200);
+
+        // the customer page re-applies with template, id and label only: warehouses = the customer's own ship-node rows
+        var l_Bare = l_Controller.ReApply(new() { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Api Knot" });
+        Check($"reapply without warehouses (customer page): {l_Bare.Message}", l_Bare.Code == 200
+            && ((eSyncMate.Processor.Provisioning.ProvisioningApplyResult)l_Bare.Data!).Plan.Items.Where(i => i.ObjectType == "ShipNode").All(i => i.Action == "No change")
+            && ((eSyncMate.Processor.Provisioning.ProvisioningApplyResult)l_Bare.Data!).Plan.Items.Any(i => i.ObjectType == "ShipNode"));
+        var l_Header = Newtonsoft.Json.Linq.JObject.FromObject(l_Controller.Customer(new() { ERPCustomerID = l_Erp }).Data!)["Customer"];
+        Check("customer: the registry entry for the page header (template, version, mode, label)", (string?)l_Header?["TemplateKey"] == "knot" && (string?)l_Header?["Mode"] == "Provisioned"
+            && (string?)l_Header?["MarketplaceLabel"] == "ZZ Api Knot");
         string l_Runs = Newtonsoft.Json.JsonConvert.SerializeObject(l_Controller.Runs(new() { ERPCustomerID = l_Erp }).Data);
         Check("runs: every action is in the log, none holds the key", new[] { "\"Plan\"", "\"Apply\"", "\"Check\"", "\"Activate\"", "\"Deactivate\"", "\"TestRun\"", "\"ReApply\"", "\"Adopt\"" }.All(a => l_Runs.Contains(a))
             && Text($"SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND (ISNULL(PlanJson, '') LIKE '%{l_Key}%' OR ISNULL(Summary, '') LIKE '%{l_Key}%')") == "0");
@@ -1025,7 +1115,7 @@ async Task DeveloperTests()
         Remove();
     }
 
-    Check("the test users are removed again", Text("SELECT COUNT(*) FROM dbo.Users WHERE USERID LIKE 'zzdevuser%'") == "0" && Text("SELECT COUNT(*) FROM dbo.DeveloperUsers") == "0");
+    Check("the test users are removed again", Text("SELECT COUNT(*) FROM dbo.Users WHERE USERID LIKE 'zzdevuser%'") == "0" && Text("SELECT COUNT(*) FROM dbo.DeveloperUsers D JOIN dbo.Users U ON U.Id = D.UserId WHERE U.USERID LIKE 'zzdevuser%'") == "0");   // real developers (granted via OB_09) stay
 }
 
 // ── Task 00011 [P4-06]: connection checks - every HTTP call goes to a fake handler (nothing reaches a marketplace or SPARS);

@@ -209,8 +209,13 @@ namespace eSyncMate.Processor.Controllers
         {
             Data = new
             {
+                Customer = Rows(@"SELECT P.ERPCustomerID, P.CustomerId, P.TemplateKey, P.TemplateVersion, P.Mode, P.Prefix, P.MarketplaceLabel, P.CreatedDate, P.ModifiedDate,
+                                         C.Name AS CustomerName, C.MarketplaceCode
+                                  FROM dbo.ProvisionedCustomers P LEFT JOIN dbo.Customers C ON C.Id = P.CustomerId WHERE P.ERPCustomerID = @erp", body.ERPCustomerID).FirstOrDefault(),
                 Objects = Rows(@"SELECT O.ItemKey, O.ObjectType, O.ObjectTable, O.ObjectId, O.TemplateVersion, O.Origin,
-                                        COALESCE(CN.Name, R.Name, F.Title) AS Name, COALESCE(R.Status, F.Status, FD.Status) AS Status, R.JobID,
+                                        COALESCE(CU.Name, CN.Name, R.Name, F.Title, TS.WHSID + ' -> ' + TS.ShipNode, WS.WHSID + ' -> ' + WS.ShipNode, CS.SettingKey, PG.Description) AS Name,
+                                        COALESCE(R.Status, F.Status, FD.Status) AS Status, R.JobID, R.FrequencyType, R.RepeatCount, R.ExecutionTime, R.TypeId,
+                                        FD.FlowId AS DetailFlowId, FD.RouteId AS DetailRouteId,
                                         CASE WHEN COALESCE(CU.Id, PG.Id, CN.Id, R.Id, F.Id, FD.Id, TS.ID, WS.ID, CS.Id) IS NULL THEN 0 ELSE 1 END AS RowExists
                                  FROM dbo.ProvisionedObjects O
                                       JOIN dbo.ProvisionedCustomers P ON P.Id = O.ProvisionedCustomerId
