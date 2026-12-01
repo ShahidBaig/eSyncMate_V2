@@ -152,9 +152,7 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM @Check WHERE Result = 'MISSING') THEN 'ST
 # ---------------------------------------------------------------- build
 def sha(path):
     # line endings normalised (git may check files out with CRLF or LF): the checksum is about the content
-    return hashlib.sha256(io.open(path, 'rb').read().replace(b'
-', b'
-')).hexdigest()
+    return hashlib.sha256(io.open(path, 'rb').read().replace(b'\r\n', b'\n')).hexdigest()
 
 def main():
     counts = write_preflight()
