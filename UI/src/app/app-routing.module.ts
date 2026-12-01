@@ -33,6 +33,8 @@ import { SalesInvoiceNdcComponent } from './sales-invoice-ndc/sales-invoice-ndc.
 import { PurchaseOrdersTrackingComponent } from './purchase-orders-tracking/purchase-orders-tracking.component';
 import { AlertConfigurationComponent } from './alert-configuration/alert-configuration.component';
 import { FlowsComponent } from './flows/flows.component';
+import { OnboardingComponent } from './onboarding/onboarding.component';
+import { DeveloperGuard } from './guards/developer.guard';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { RoleManagementComponent } from './role-management/role-management.component';
 import { TermsOfUseComponent } from './terms-of-use/terms-of-use.component';
@@ -204,6 +206,11 @@ const routes: Routes = [
     path: 'edi/flows',
     component: FlowsComponent,
     canActivate: [AuthorizationGuard],
+  },
+  {
+    path: 'edi/onboarding',
+    component: OnboardingComponent,
+    canActivate: [DeveloperGuard],   // Task 00011 [P5-01]: Developer role only
   },
   {
     path: 'edi/roles',

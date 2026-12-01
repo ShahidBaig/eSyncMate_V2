@@ -297,6 +297,7 @@
   "alertName": "Nombre de alerta",
   "alertID": "ID de alerta",
   "nav": {
+    "onboarding": "Incorporación",
     "dashboard": "Panel de Control",
     "carrierLoadTender": "Carga de Transportista",
     "orders": "Pedidos",
@@ -326,6 +327,7 @@
     "flows": "Flujos"
   },
   "module": {
+    "onboarding": "Incorporación",
     "dashboard": "Panel de Control",
     "orders": "Pedidos",
     "products": "Productos",
@@ -475,5 +477,24 @@
   "termsOfUse": "Términos de Uso",
   "privacyPolicy": "Política de Privacidad",
   "loginFooter": "2026 eSyncMate por eSoftage. Todos los derechos reservados.",
-  "clear": "Limpiar"
+  "clear": "Limpiar",
+  "onboarding": {
+    "intro": "Cree un cliente de un marketplace desde su plantilla, revise sus conexiones y actívelo. Solo desarrolladores.",
+    "newCustomer": "Nuevo cliente",
+    "adopt": "Adoptar existente",
+    "adoptHint": "Poner un cliente existente bajo su plantilla (no se borra nada)",
+    "refresh": "Actualizar",
+    "customers": "Clientes en incorporación",
+    "customer": "Cliente",
+    "template": "Plantilla",
+    "mode": "Modo",
+    "objects": "Objetos",
+    "lastAction": "Última acción",
+    "lastRun": "Última ejecución",
+    "noCustomers": "Todavía no hay clientes en incorporación.",
+    "templates": "Plantillas de marketplace",
+    "routes": "rutas",
+    "flows": "flujos",
+    "fields": "valores"
+  }
 }

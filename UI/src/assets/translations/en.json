@@ -307,6 +307,7 @@
   "alertName": "Alert Name",
   "alertID": "Alert ID",
   "nav": {
+    "onboarding": "Onboarding",
     "dashboard": "Dashboard",
     "carrierLoadTender": "Carrier Load Tender",
     "orders": "Orders",
@@ -336,6 +337,7 @@
     "flows": "Flows"
   },
   "module": {
+    "onboarding": "Onboarding",
     "dashboard": "Dashboard",
     "orders": "Orders",
     "products": "Products",
@@ -504,5 +506,24 @@
   "termsOfUse": "Terms of Use",
   "privacyPolicy": "Privacy Policy",
   "loginFooter": "2026 eSyncMate by eSoftage. All rights reserved.",
-  "clear": "Clear"
+  "clear": "Clear",
+  "onboarding": {
+    "intro": "Create a customer of a marketplace from its template, check its connections and switch it on. Developers only.",
+    "newCustomer": "New customer",
+    "adopt": "Adopt existing",
+    "adoptHint": "Take an existing customer under its template (nothing is deleted)",
+    "refresh": "Refresh",
+    "customers": "Customers under onboarding",
+    "customer": "Customer",
+    "template": "Template",
+    "mode": "Mode",
+    "objects": "Objects",
+    "lastAction": "Last action",
+    "lastRun": "Last run",
+    "noCustomers": "No customer is under onboarding yet.",
+    "templates": "Marketplace templates",
+    "routes": "routes",
+    "flows": "flows",
+    "fields": "values"
+  }
 }

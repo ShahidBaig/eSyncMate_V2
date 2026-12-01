@@ -1,0 +1,76 @@
+<h2 class="page-title"><mat-icon>person_add</mat-icon><span class="title-text">{{ 'nav.onboarding' | translate }}</span></h2>
+
+<div class="mat-table-container onboarding">
+
+  <mat-card class="search-card">
+    <mat-card-content>
+      <div class="actions-row">
+        <div class="intro">
+          <mat-icon>info</mat-icon>
+          <span>{{ 'onboarding.intro' | translate }}</span>
+        </div>
+        <div class="buttons">
+          <button mat-icon-button (click)="load()" [matTooltip]="'onboarding.refresh' | translate"><mat-icon>refresh</mat-icon></button>
+        </div>
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card>
+    <mat-card-content>
+      <div class="section-title"><mat-icon>groups</mat-icon><span>{{ 'onboarding.customers' | translate }}</span></div>
+      <mat-progress-bar [style.visibility]="isLoading ? 'visible' : 'hidden'" mode="indeterminate" color="accent"></mat-progress-bar>
+
+      <table mat-table [dataSource]="customers" class="customers-table">
+        <ng-container matColumnDef="erpCustomerId">
+          <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.customer' | translate }}</th>
+          <td mat-cell *matCellDef="let row"><strong>{{ row.ERPCustomerID }}</strong><div class="sub">{{ row.MarketplaceLabel }}</div></td>
+        </ng-container>
+        <ng-container matColumnDef="template">
+          <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.template' | translate }}</th>
+          <td mat-cell *matCellDef="let row">{{ row.TemplateKey }} <span class="version">{{ row.TemplateVersion }}</span></td>
+        </ng-container>
+        <ng-container matColumnDef="mode">
+          <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.mode' | translate }}</th>
+          <td mat-cell *matCellDef="let row"><span class="chip" [class.adopted]="row.Mode === 'Adopted'">{{ row.Mode }}</span></td>
+        </ng-container>
+        <ng-container matColumnDef="objects">
+          <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.objects' | translate }}</th>
+          <td mat-cell *matCellDef="let row">{{ row.Objects }}</td>
+        </ng-container>
+        <ng-container matColumnDef="lastAction">
+          <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.lastAction' | translate }}</th>
+          <td mat-cell *matCellDef="let row">{{ row.LastAction }}
+            <span class="chip result" [ngClass]="(row.LastResult || '').toLowerCase()">{{ row.LastResult }}</span></td>
+        </ng-container>
+        <ng-container matColumnDef="lastRunDate">
+          <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.lastRun' | translate }}</th>
+          <td mat-cell *matCellDef="let row">{{ row.LastRunDate | date: 'MM/dd/yyyy hh:mm a' }}</td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      </table>
+
+      <div class="empty" *ngIf="!isLoading && customers.length === 0">
+        <mat-icon>inbox</mat-icon><span>{{ 'onboarding.noCustomers' | translate }}</span>
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card>
+    <mat-card-content>
+      <div class="section-title"><mat-icon>dashboard_customize</mat-icon><span>{{ 'onboarding.templates' | translate }}</span></div>
+      <div class="templates">
+        <div class="template" *ngFor="let t of templates; trackBy: trackByKey" [matTooltip]="t.description">
+          <div class="template-head"><span class="name">{{ t.displayName }}</span><span class="version">{{ t.version }}</span></div>
+          <div class="template-meta">
+            <span><mat-icon>alt_route</mat-icon>{{ t.routes?.length }} {{ 'onboarding.routes' | translate }}</span>
+            <span><mat-icon>account_tree</mat-icon>{{ t.flows?.length }} {{ 'onboarding.flows' | translate }}</span>
+            <span><mat-icon>key</mat-icon>{{ t.fields?.length }} {{ 'onboarding.fields' | translate }}</span>
+          </div>
+        </div>
+      </div>
+    </mat-card-content>
+  </mat-card>
+</div>

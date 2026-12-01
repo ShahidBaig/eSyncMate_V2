@@ -583,3 +583,22 @@ own test output; the request went to the fake handler only, nothing was sent or 
 - To use the API on dev: grant the Developer role (OB_09_Developer_Grant.sql). On dev, set ApplicationSettings
   `Onboarding.PlatformDbConnectorId` (the copied DB connection of connector 23 has the old dev password; a re-apply copies it).
 
+## Stage 6 - P5-01 Onboarding page, service, guard, menu (2026-12-01)
+
+UI (Angular 16, standalone components like the other screens):
+- `services/onboarding.service.ts` - every `api/onboarding` call (POST).
+- `guards/developer.guard.ts` - signed in, no forced password change, token claim `isDeveloper`; else to the dashboard. The
+  normal AuthorizationGuard (menu permissions) does not apply: the role is not a menu permission. The API decides anyway.
+- `ApiService.isDeveloper()`; `ApiService.getUserMenus()` adds **Setup > Onboarding** for a developer (every menu - top menu,
+  side menu, search - reads it); not a row of Menus / RoleMenus. The permission middleware does not touch `api/onboarding`
+  (no menu has that prefix), so `[DeveloperOnly]` alone decides.
+- `onboarding/onboarding.component` (route `edi/onboarding`): customers under onboarding (template, version, mode, objects,
+  last action / result / date) and the 8 templates (routes, flows, values). New customer / adopt / customer page come with P5-02..04.
+- Texts in `assets/translations/en.json` / `es.json` (nav.onboarding, module.onboarding, onboarding.*), added as text (the files
+  have duplicate keys; rewriting them as JSON would move lines).
+
+Browser on dev: before the grant no Onboarding menu and `/edi/onboarding` goes to the dashboard; user Majid granted the
+Developer role on dev (OB_09_Developer_Grant.sql, dry run first; STAYS granted for the next steps - remove with @Action = 'REMOVE');
+after a new sign-in Setup > Onboarding shows; the page lists the templates and a demo customer (removed afterwards). Type check
+(`tsc -p tsconfig.app.json --noEmit`) clean.
+

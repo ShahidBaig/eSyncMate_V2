@@ -367,5 +367,13 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Browser**: Flows screen on the demo customer, In-Active save only (no activation on the screen: real Hangfire jobs would run).
 - **Result**: 156 PASS (7 groups), golden unchanged, dev clean.
 
+### Step 34: Stage 6 - P5-01 Onboarding page, service, guard, menu (2026-12-01)
+- **Files**: UI services/onboarding.service.ts, guards/developer.guard.ts, services/api.service.ts (isDeveloper, menu item in
+  getUserMenus), onboarding/onboarding.component.*, app-routing.module.ts, assets/translations/en.json + es.json.
+- **Issues**: the top menu is page-header, not side-nav -> item added in ApiService.getUserMenus instead; translation files have
+  duplicate keys -> keys inserted as text, not by rewriting the JSON.
+- **Dev DB**: Developer role granted to user Majid (id 1) on dev - stays for P5-02..04.
+- **Browser**: before / after the grant checked; page shows templates and a demo customer row.
+
 ## Summary
 (fill at the end)

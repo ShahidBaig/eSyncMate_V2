@@ -75,10 +75,30 @@ export class ApiService {
     const data = localStorage.getItem('user_menus');
     if (!data) return null;
     try {
-      return JSON.parse(data) as UserMenuResponse;
+      return this.withOnboardingMenu(JSON.parse(data) as UserMenuResponse);
     } catch {
       return null;
     }
+  }
+
+  // Task 00011 [P5-01]: Setup > Onboarding for a developer only. It is not a row of Menus / RoleMenus (the Developer role is
+  // outside the role system, granted by script), so it is added here - every menu (header, side menu, search) reads this.
+  private withOnboardingMenu(menus: UserMenuResponse): UserMenuResponse {
+    if (!menus?.modules || !this.isDeveloper()) return menus;
+
+    const item = {
+      menuId: -1101, menuName: 'Onboarding', menuTranslationKey: 'nav.onboarding', route: 'edi/onboarding', menuIcon: 'person_add',
+      isExternalLink: false, externalUrl: '', menuSortOrder: 999, canView: true, canAdd: true, canEdit: true, canDelete: false,
+      canResubmit: false, canReTransmit: false, canRemapItemIds: false
+    };
+
+    const setup = menus.modules.find(m => m.moduleTranslationKey === 'module.setup');
+    if (setup) {
+      if (!(setup.menuItems || []).some(m => m.route === item.route)) setup.menuItems = [...(setup.menuItems || []), item];
+    } else {
+      menus.modules = [...menus.modules, { moduleId: -1100, moduleName: 'Onboarding', moduleTranslationKey: 'module.onboarding', moduleIcon: 'person_add', moduleSortOrder: 999, menuItems: [item] }];
+    }
+    return menus;
   }
 
   clearUserMenus() {
@@ -210,6 +230,14 @@ export class ApiService {
       mustChangePassword: token.mustChangePassword === 'true' || token.mustChangePassword === true,   // Task 00008
     };
     return user;
+  }
+
+  // Task 00011 [P5-01]: the Developer role (token claim isDeveloper, from table DeveloperUsers) - shows the Onboarding menu.
+  // The API decides on its own for every onboarding call; this only hides the menu / page for others.
+  isDeveloper(): boolean {
+    if (!this.isLoggedIn()) return false;
+    const token = this.jwt.decodeToken(this.tokenStore.get());
+    return token?.isDeveloper === 'true' || token?.isDeveloper === true;
   }
 
   // Task 00008: the user has to choose a new password before using any other page
