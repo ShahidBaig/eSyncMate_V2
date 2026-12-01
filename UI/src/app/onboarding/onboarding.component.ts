@@ -8,6 +8,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { TranslateModule } from '@ngx-translate/core';
 import { NgToastService } from 'ng-angular-popup';
+import { Router } from '@angular/router';
 import { OnboardingService } from '../services/onboarding.service';
 
 /**
@@ -27,7 +28,7 @@ export class OnboardingComponent implements OnInit {
   isLoading = false;
   readonly columns = ['erpCustomerId', 'template', 'mode', 'objects', 'lastAction', 'lastRunDate'];
 
-  constructor(private onboarding: OnboardingService, private toast: NgToastService) {}
+  constructor(private onboarding: OnboardingService, private toast: NgToastService, private router: Router) {}
 
   ngOnInit(): void {
     this.load();
@@ -51,6 +52,10 @@ export class OnboardingComponent implements OnInit {
         this.showError(err, 'customers');
       },
     });
+  }
+
+  newCustomer(template?: any): void {
+    this.router.navigate(['edi/onboarding/new'], { queryParams: template ? { template: template.key } : {} });
   }
 
   trackByKey = (_: number, t: any) => t?.key;

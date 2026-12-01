@@ -34,6 +34,7 @@ import { PurchaseOrdersTrackingComponent } from './purchase-orders-tracking/purc
 import { AlertConfigurationComponent } from './alert-configuration/alert-configuration.component';
 import { FlowsComponent } from './flows/flows.component';
 import { OnboardingComponent } from './onboarding/onboarding.component';
+import { OnboardingWizardComponent } from './onboarding/onboarding-wizard/onboarding-wizard.component';
 import { DeveloperGuard } from './guards/developer.guard';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { RoleManagementComponent } from './role-management/role-management.component';
@@ -211,6 +212,11 @@ const routes: Routes = [
     path: 'edi/onboarding',
     component: OnboardingComponent,
     canActivate: [DeveloperGuard],   // Task 00011 [P5-01]: Developer role only
+  },
+  {
+    path: 'edi/onboarding/new',
+    component: OnboardingWizardComponent,
+    canActivate: [DeveloperGuard],   // Task 00011 [P5-02]: new customer wizard
   },
   {
     path: 'edi/roles',

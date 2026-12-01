@@ -114,6 +114,6 @@ namespace eSyncMate.Processor.Provisioning
         [JsonProperty("contentHash")] public string ContentHash { get; set; } = string.Empty;
 
         /// <summary>What would really be written, secrets included. NEVER serialised.</summary>
-        [JsonIgnore] public JObject Payload { get; set; } = new();
+        [JsonIgnore, System.Text.Json.Serialization.JsonIgnore] public JObject Payload { get; set; } = new();   // both serializers: never sent
     }
 }

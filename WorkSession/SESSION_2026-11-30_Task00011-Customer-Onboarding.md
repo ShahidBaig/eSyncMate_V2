@@ -375,5 +375,11 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Dev DB**: Developer role granted to user Majid (id 1) on dev - stays for P5-02..04.
 - **Browser**: before / after the grant checked; page shows templates and a demo customer row.
 
+### Step 35: Stage 6 - P5-02 new customer wizard (2026-12-01)
+- **Files**: UI onboarding/onboarding-wizard/*, onboarding.component (New customer button, template cards), app-routing,
+  translations (wizard texts en / es); Processor ProvisioningModels.cs (System.Text.Json ignore on Payload); 2 tests.
+- **Browser**: full Knot run (created, checked in the DB, removed), KNO8068 conflict run (blocked). Six UI issues found and fixed.
+- **Note**: the browser tool refuses to read token-like storage; the "what does the browser receive" check is a test instead.
+
 ## Summary
 (fill at the end)

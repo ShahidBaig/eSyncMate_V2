@@ -811,6 +811,14 @@ async Task OnboardingApiTests()
         Check($"plan: can be applied ({l_Plan.Message}), logged, no secret in the answer", l_Plan.Code == 200 && !Newtonsoft.Json.JsonConvert.SerializeObject(l_Plan).Contains(l_Key)
             && Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND Action = 'Plan' AND Result = 'Success'") == "1");
 
+        // what the browser receives: the API serializes with AddNewtonsoftJson (MVC settings); System.Text.Json checked too
+        var l_MvcSettings = new Microsoft.AspNetCore.Mvc.MvcNewtonsoftJsonOptions().SerializerSettings;
+        string l_AsSent = Newtonsoft.Json.JsonConvert.SerializeObject(l_Plan, l_MvcSettings);
+        string l_AsStj = System.Text.Json.JsonSerializer.Serialize(l_Plan.Data, l_Plan.Data!.GetType());
+        Check("the plan as the API sends it (MVC Newtonsoft settings) has no payload and no key", l_AsSent.Length > 1000 && !l_AsSent.Contains("\"payload\"", StringComparison.OrdinalIgnoreCase)
+            && !l_AsSent.Contains(l_Key) && l_AsSent.Contains("{{secret:headerAuthorization}}"));
+        Check("... and with System.Text.Json neither (both ignore attributes)", !l_AsStj.Contains("Payload") && !l_AsStj.Contains(l_Key));
+
         var l_Apply = l_Controller.Apply(Request());
         Check($"apply: the customer is created ({l_Apply.Message})", l_Apply.Code == 200);
         Check("... and the answer holds no secret", !Newtonsoft.Json.JsonConvert.SerializeObject(l_Apply).Contains(l_Key));

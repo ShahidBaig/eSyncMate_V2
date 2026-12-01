@@ -1,0 +1,181 @@
+<h2 class="page-title">
+  <mat-icon>person_add</mat-icon><span class="title-text">{{ 'onboarding.wizardTitle' | translate }}</span>
+  <button mat-stroked-button class="back-btn" (click)="back()"><mat-icon>arrow_back</mat-icon>{{ 'onboarding.backToList' | translate }}</button>
+</h2>
+
+<mat-card class="wizard">
+  <mat-card-content>
+    <mat-progress-bar *ngIf="loadingTemplates" mode="indeterminate" color="accent"></mat-progress-bar>
+
+    <mat-stepper #stepper [linear]="true" (selectionChange)="onStepChange($event)">
+
+      <!-- 1. Marketplace -->
+      <mat-step [completed]="!!template" [editable]="!created">
+        <ng-template matStepLabel>{{ 'onboarding.stepMarketplace' | translate }}</ng-template>
+        <p class="step-hint">{{ 'onboarding.hintMarketplace' | translate }}</p>
+        <div class="templates">
+          <div class="template" *ngFor="let t of templates; trackBy: trackByKey" [class.selected]="template?.key === t.key" (click)="selectTemplate(t)">
+            <div class="template-head"><span class="name">{{ t.displayName }}</span><span class="version">{{ t.version }}</span></div>
+            <div class="template-meta">{{ t.routes?.length }} {{ 'onboarding.routes' | translate }} · {{ t.flows?.length }} {{ 'onboarding.flows' | translate }} · {{ t.checks?.join(', ') }}</div>
+          </div>
+        </div>
+      </mat-step>
+
+      <!-- 2. Customer -->
+      <mat-step [stepControl]="customerForm" [editable]="!created">
+        <ng-template matStepLabel>{{ 'onboarding.stepCustomer' | translate }}</ng-template>
+        <form [formGroup]="customerForm" class="form-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'onboarding.erpCustomerId' | translate }}</mat-label>
+            <input matInput formControlName="erpCustomerId" (input)="upperCaseId()" maxlength="20" autocomplete="off" />
+            <mat-hint>{{ 'onboarding.erpCustomerIdHint' | translate }}</mat-hint>
+            <mat-error *ngIf="customerForm.controls['erpCustomerId'].hasError('pattern')">{{ 'onboarding.erpCustomerIdHint' | translate }}</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'onboarding.marketplaceLabel' | translate }}</mat-label>
+            <input matInput formControlName="marketplaceLabel" maxlength="60" autocomplete="off" />
+            <mat-hint>{{ 'onboarding.marketplaceLabelHint' | translate }}</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'onboarding.customerName' | translate }}</mat-label>
+            <input matInput formControlName="customerName" autocomplete="off" />
+            <mat-hint>{{ 'onboarding.optionalErpId' | translate }}</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'onboarding.marketplaceText' | translate }}</mat-label>
+            <input matInput formControlName="marketplaceText" autocomplete="off" />
+            <mat-hint>{{ 'onboarding.optionalTemplateName' | translate }}</mat-hint>
+          </mat-form-field>
+        </form>
+        <div class="step-buttons"><button mat-button matStepperPrevious>{{ 'onboarding.back' | translate }}</button><button mat-flat-button class="btn-next" matStepperNext>{{ 'onboarding.next' | translate }}</button></div>
+      </mat-step>
+
+      <!-- 3. Credentials -->
+      <mat-step [stepControl]="valuesForm" [completed]="created || valuesForm.valid" [editable]="!created">
+        <ng-template matStepLabel>{{ 'onboarding.stepCredentials' | translate }}</ng-template>
+        <p class="step-hint"><mat-icon>lock</mat-icon>{{ 'onboarding.hintCredentials' | translate }}</p>
+        <form [formGroup]="valuesForm" class="form-grid">
+          <ng-container *ngFor="let f of template?.fields || []; trackBy: trackByKey">
+            <mat-checkbox *ngIf="f.type === 'bool'" [formControlName]="f.key">{{ f.label }}</mat-checkbox>
+
+            <mat-form-field *ngIf="f.type === 'select'" appearance="outline">
+              <mat-label>{{ f.label }}</mat-label>
+              <mat-select [formControlName]="f.key"><mat-option *ngFor="let o of f.options" [value]="o">{{ o }}</mat-option></mat-select>
+              <mat-hint *ngIf="f.help">{{ f.help }}</mat-hint>
+            </mat-form-field>
+
+            <mat-form-field *ngIf="f.type !== 'bool' && f.type !== 'select'" appearance="outline" [class.wide]="f.type === 'url' || f.type === 'secret'">
+              <mat-label>{{ f.label }}</mat-label>
+              <input matInput [formControlName]="f.key" autocomplete="off" spellcheck="false"
+                     [type]="f.type === 'secret' && !shown[f.key] ? 'password' : 'text'" />
+              <button *ngIf="f.type === 'secret'" mat-icon-button matSuffix type="button" (click)="toggleShown(f.key)"
+                      [matTooltip]="(shown[f.key] ? 'onboarding.hide' : 'onboarding.show') | translate">
+                <mat-icon>{{ shown[f.key] ? 'visibility_off' : 'visibility' }}</mat-icon>
+              </button>
+              <mat-hint>{{ f.help || (f.type === 'secret' ? ('onboarding.secretHint' | translate) : '') }}</mat-hint>
+              <mat-error *ngIf="valuesForm.controls[f.key]?.hasError('pattern')">{{ 'onboarding.wrongFormat' | translate }}</mat-error>
+            </mat-form-field>
+          </ng-container>
+        </form>
+        <div class="step-buttons"><button mat-button matStepperPrevious>{{ 'onboarding.back' | translate }}</button><button mat-flat-button class="btn-next" matStepperNext>{{ 'onboarding.next' | translate }}</button></div>
+      </mat-step>
+
+      <!-- 4. Warehouses -->
+      <mat-step [completed]="warehousesValid" [editable]="!created">
+        <ng-template matStepLabel>{{ 'onboarding.stepWarehouses' | translate }}</ng-template>
+        <ng-container *ngIf="template?.warehouses; else noWarehouses">
+          <p class="step-hint">{{ 'onboarding.hintWarehouses' | translate }} ({{ template.warehouses.table }}, {{ 'onboarding.minimum' | translate }} {{ template.warehouses.min }})</p>
+          <div class="warehouse-row" *ngFor="let w of warehouses; let i = index; trackBy: trackByIndex">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'onboarding.whsid' | translate }}</mat-label>
+              <input matInput [(ngModel)]="w.whsid" [ngModelOptions]="{ standalone: true }" maxlength="10" autocomplete="off" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" class="wide">
+              <mat-label>{{ template.warehouses.targetLabel }}</mat-label>
+              <input matInput [(ngModel)]="w.target" [ngModelOptions]="{ standalone: true }" autocomplete="off" />
+            </mat-form-field>
+            <button mat-icon-button (click)="removeWarehouse(i)" [disabled]="warehouses.length === 1"><mat-icon>delete</mat-icon></button>
+          </div>
+          <button mat-stroked-button (click)="addWarehouse()"><mat-icon>add</mat-icon>{{ 'onboarding.addWarehouse' | translate }}</button>
+          <p class="warn" *ngIf="!warehousesValid">{{ 'onboarding.warehousesInvalid' | translate }}</p>
+        </ng-container>
+        <ng-template #noWarehouses><p class="step-hint">{{ 'onboarding.noWarehouses' | translate }}</p></ng-template>
+        <div class="step-buttons"><button mat-button matStepperPrevious>{{ 'onboarding.back' | translate }}</button><button mat-flat-button class="btn-next" matStepperNext [disabled]="!warehousesValid">{{ 'onboarding.next' | translate }}</button></div>
+      </mat-step>
+
+      <!-- 5. Modules -->
+      <mat-step [completed]="true" [editable]="!created">
+        <ng-template matStepLabel>{{ 'onboarding.stepModules' | translate }}</ng-template>
+        <p class="step-hint">{{ 'onboarding.hintModules' | translate }}</p>
+        <div class="module" *ngFor="let m of modules; trackBy: trackByKey">
+          <div class="module-name">{{ moduleName(m.name) }}</div>
+          <div class="route" *ngFor="let r of m.routes; trackBy: trackByKey">
+            <mat-checkbox [checked]="!r.optional || optionalRoutes.has(r.id)" [disabled]="!r.optional" (change)="toggleOptional(r.id, $event.checked)">
+              {{ routeName(r) }}
+            </mat-checkbox>
+            <span class="schedule">{{ schedule(r) }}</span>
+            <span class="chip" *ngIf="r.optional">{{ 'onboarding.optional' | translate }}</span>
+          </div>
+        </div>
+        <div class="step-buttons"><button mat-button matStepperPrevious>{{ 'onboarding.back' | translate }}</button><button mat-flat-button class="btn-next" matStepperNext>{{ 'onboarding.next' | translate }}</button></div>
+      </mat-step>
+
+      <!-- 6. Review (plan) -->
+      <mat-step [completed]="!!plan?.canApply" [editable]="!created">
+        <ng-template matStepLabel>{{ 'onboarding.stepReview' | translate }}</ng-template>
+        <mat-progress-bar *ngIf="planning" mode="indeterminate" color="accent"></mat-progress-bar>
+        <ng-container *ngIf="plan">
+          <div class="summary">
+            <span class="chip create">{{ count('Create') }} Create</span>
+            <span class="chip update" *ngIf="count('Update')">{{ count('Update') }} Update</span>
+            <span class="chip nochange" *ngIf="count('No change')">{{ count('No change') }} No change</span>
+            <span class="chip conflict" *ngIf="count('Conflict')">{{ count('Conflict') }} Conflict</span>
+            <span class="verdict" [class.ok]="plan.canApply">{{ (plan.canApply ? 'onboarding.canCreate' : 'onboarding.cannotCreate') | translate }}</span>
+          </div>
+          <div class="messages errors" *ngIf="plan.errors?.length"><div *ngFor="let e of plan.errors"><mat-icon>error</mat-icon>{{ e }}</div></div>
+          <div class="messages warnings" *ngIf="plan.warnings?.length"><div *ngFor="let w of plan.warnings"><mat-icon>warning</mat-icon>{{ w }}</div></div>
+
+          <div class="table-scroll">
+          <table mat-table [dataSource]="planItems" class="plan-table">
+            <ng-container matColumnDef="objectType"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.object' | translate }}</th><td mat-cell *matCellDef="let i">{{ i.objectType }}</td></ng-container>
+            <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.name' | translate }}</th><td mat-cell *matCellDef="let i">{{ i.name }}</td></ng-container>
+            <ng-container matColumnDef="action"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.action' | translate }}</th>
+              <td mat-cell *matCellDef="let i"><span class="chip" [ngClass]="i.action === 'No change' ? 'nochange' : i.action.toLowerCase()">{{ i.action }}</span></td></ng-container>
+            <ng-container matColumnDef="reason"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.reason' | translate }}</th><td mat-cell *matCellDef="let i" class="reason">{{ i.reason }}</td></ng-container>
+            <tr mat-header-row *matHeaderRowDef="planColumns; sticky: true"></tr>
+            <tr mat-row *matRowDef="let row; columns: planColumns"></tr>
+          </table>
+          </div>
+        </ng-container>
+        <div class="step-buttons">
+          <button mat-button matStepperPrevious>{{ 'onboarding.back' | translate }}</button>
+          <button mat-stroked-button (click)="runPlan()" [disabled]="planning"><mat-icon>refresh</mat-icon>{{ 'onboarding.planAgain' | translate }}</button>
+          <button mat-flat-button class="btn-next" matStepperNext [disabled]="!plan?.canApply">{{ 'onboarding.next' | translate }}</button>
+        </div>
+      </mat-step>
+
+      <!-- 7. Create (apply) -->
+      <mat-step>
+        <ng-template matStepLabel>{{ 'onboarding.stepCreate' | translate }}</ng-template>
+        <ng-container *ngIf="!created">
+          <p class="step-hint"><mat-icon>info</mat-icon>{{ 'onboarding.hintCreate' | translate }}</p>
+          <div class="create-summary" *ngIf="plan">
+            <div><strong>{{ customerForm.value.erpCustomerId }}</strong> · {{ customerForm.value.marketplaceLabel }} · {{ template?.displayName }} {{ template?.version }}</div>
+            <div>{{ plan.summary }}</div>
+          </div>
+          <mat-progress-bar *ngIf="creating" mode="indeterminate" color="accent"></mat-progress-bar>
+          <div class="step-buttons">
+            <button mat-button matStepperPrevious [disabled]="creating">{{ 'onboarding.back' | translate }}</button>
+            <button mat-flat-button class="btn-create" (click)="create()" [disabled]="!plan?.canApply || creating"><mat-icon>rocket_launch</mat-icon>{{ 'onboarding.create' | translate }}</button>
+          </div>
+          <div class="messages errors" *ngIf="result && !created"><div><mat-icon>error</mat-icon>{{ result.message }}</div></div>
+        </ng-container>
+        <ng-container *ngIf="created">
+          <div class="done"><mat-icon>check_circle</mat-icon><div><div class="done-title">{{ 'onboarding.created' | translate }}</div><div>{{ result.message }}</div></div></div>
+          <p class="step-hint">{{ 'onboarding.nextSteps' | translate }}</p>
+          <div class="step-buttons"><button mat-flat-button class="btn-next" (click)="back()">{{ 'onboarding.backToList' | translate }}</button></div>
+        </ng-container>
+      </mat-step>
+    </mat-stepper>
+  </mat-card-content>
+</mat-card>

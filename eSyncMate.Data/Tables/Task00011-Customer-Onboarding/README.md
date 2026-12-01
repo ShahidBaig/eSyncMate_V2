@@ -602,3 +602,24 @@ Developer role on dev (OB_09_Developer_Grant.sql, dry run first; STAYS granted f
 after a new sign-in Setup > Onboarding shows; the page lists the templates and a demo customer (removed afterwards). Type check
 (`tsc -p tsconfig.app.json --noEmit`) clean.
 
+## Stage 6 - P5-02 new customer wizard (2026-12-01)
+
+`onboarding/onboarding-wizard` (route `edi/onboarding/new`, DeveloperGuard; "New customer" button and template cards on the list):
+1 Marketplace (template; `?template=` preselects and goes to step 2) - 2 Customer (ERP id upper-cased, label, optional name /
+marketplace text) - 3 Credentials (built from the template fields: text / url / number / select / bool / secret with show-hide;
+patterns from the template) - 4 Warehouses (WHSID -> ship node rows, minimum, no duplicates, upper-cased) - 5 Modules (required
+routes fixed, optional ones to tick; names and schedules previewed) - 6 Review (= `plan`: counts, errors, warnings, every object;
+conflicts first; Create only when it can be applied) - 7 Create (= `apply`; keys cleared from the form afterwards and when the
+page closes).
+
+Checked in the browser on dev: a Knot customer (ZZDEMO01, fake key) through all 7 steps - empty key blocked, `l21` -> L21,
+05:40 full feed time, review 37 Create, created; database: 37 rows, 8 routes In-Active without job, every connector encrypted,
+the key stored is the one typed, full feed route Daily 05:40; removed afterwards. The existing KNO8068: review 11 Create /
+25 Conflict, "Cannot be created", Next disabled (only a plan was made).
+
+Fixed after the first browser run: a preselected template stayed on step 1; disabled buttons looked enabled; "New customer"
+button not styled; module "Asn" -> "ASN"; the long plan table pushed the buttons off screen (now scrolls); the Credentials step
+lost its tick after the keys were cleared.
+Also: the plan's payload is ignored by BOTH serializers now (`[JsonIgnore]` Newtonsoft + System.Text.Json); new test: the plan
+serialized with the API's MVC Newtonsoft settings and with System.Text.Json holds no payload and no key.
+
