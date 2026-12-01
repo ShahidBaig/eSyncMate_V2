@@ -586,6 +586,11 @@
     "planChanges": "Ver el plan",
     "running": "Ejecutando...",
     "scheduled": "programada",
-    "routesActiveShort": "rutas activas"
+    "routesActiveShort": "rutas activas",
+    "flowsActive": "Flujos (activos / todos)",
+    "available": "disponible",
+    "updateHint": "Hay una versión más nueva de la plantilla: abra el cliente y use Reaplicar plantilla (el plan muestra qué cambia).",
+    "openCustomer": "Abrir la página del cliente",
+    "adoptPick": "Haga clic en un cliente para planificar su adopción"
   }
 }

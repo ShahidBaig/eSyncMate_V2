@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -51,7 +51,8 @@ export class OnboardingAdoptComponent implements OnInit {
   @ViewChild('candPager') set candPager(p: MatPaginator) { if (p) this.candidatesDS.paginator = p; }
   @ViewChild('planPager') set planPager(p: MatPaginator) { if (p) this.planDS.paginator = p; }
 
-  readonly candidateColumns = ['erp', 'marketplace', 'routes', 'flows', 'template'];
+  readonly candidateColumns = ['erp', 'marketplace', 'routes', 'flows', 'template', 'open'];
+  @ViewChild('formCard', { read: ElementRef }) formCard?: ElementRef;
   readonly planColumns = ['action', 'objectType', 'name', 'existingId', 'reason'];
   private readonly actionOrder = ['Conflict', 'Create', 'Matched'];
 
@@ -78,8 +79,9 @@ export class OnboardingAdoptComponent implements OnInit {
     this.selected = candidate;
     this.templateKey = candidate.TemplateKey || '';
     this.label = candidate.Label || candidate.ERPCustomerID;
-    this.plan = null;
-    this.reviewed = false;
+    this.closePlan();
+    // the form is below the list: bring it into view
+    setTimeout(() => this.formCard?.nativeElement?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
 
   private request(): OnboardingRequest {

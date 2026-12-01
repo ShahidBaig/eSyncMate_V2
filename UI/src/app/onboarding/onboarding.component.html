@@ -34,11 +34,16 @@
         </ng-container>
         <ng-container matColumnDef="template">
           <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.template' | translate }}</th>
-          <td mat-cell *matCellDef="let row">{{ row.TemplateKey }} <span class="version">{{ row.TemplateVersion }}</span></td>
+          <td mat-cell *matCellDef="let row">{{ row.TemplateKey }} <span class="version">{{ row.TemplateVersion }}</span>
+            <span class="update" *ngIf="row.UpdateTo" [matTooltip]="'onboarding.updateHint' | translate"><mat-icon>upgrade</mat-icon>{{ row.UpdateTo }} {{ 'onboarding.available' | translate }}</span></td>
         </ng-container>
         <ng-container matColumnDef="mode">
           <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.mode' | translate }}</th>
           <td mat-cell *matCellDef="let row"><span class="chip" [class.adopted]="row.Mode === 'Adopted'">{{ row.Mode }}</span></td>
+        </ng-container>
+        <ng-container matColumnDef="flows">
+          <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.flowsActive' | translate }}</th>
+          <td mat-cell *matCellDef="let row"><span class="live" [class.on]="row.ActiveFlows > 0"><span class="dot"></span>{{ row.ActiveFlows }} / {{ row.Flows }}</span></td>
         </ng-container>
         <ng-container matColumnDef="objects">
           <th mat-header-cell *matHeaderCellDef>{{ 'onboarding.objects' | translate }}</th>
@@ -54,8 +59,13 @@
           <td mat-cell *matCellDef="let row">{{ row.LastRunDate | date: 'MM/dd/yyyy hh:mm a' }}</td>
         </ng-container>
 
+        <ng-container matColumnDef="open">
+          <th mat-header-cell *matHeaderCellDef></th>
+          <td mat-cell *matCellDef="let row" class="open-cell"><mat-icon class="open">chevron_right</mat-icon></td>
+        </ng-container>
+
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
-        <tr mat-row *matRowDef="let row; columns: columns" class="clickable" (click)="openCustomer(row)"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns" class="clickable" (click)="openCustomer(row)" [matTooltip]="'onboarding.openCustomer' | translate" matTooltipPosition="above"></tr>
       </table>
       <mat-paginator #custPager [hidden]="customers.length === 0" [pageSize]="10" [pageSizeOptions]="[5, 10, 25, 100]" showFirstLastButtons></mat-paginator>
 
@@ -76,6 +86,7 @@
             <span><mat-icon>account_tree</mat-icon>{{ t.flows?.length }} {{ 'onboarding.flows' | translate }}</span>
             <span><mat-icon>key</mat-icon>{{ t.fields?.length }} {{ 'onboarding.fields' | translate }}</span>
           </div>
+          <div class="template-cta"><mat-icon>add</mat-icon>{{ 'onboarding.newCustomer' | translate }}</div>
         </div>
       </div>
     </mat-card-content>

@@ -10,7 +10,8 @@
   <mat-card>
     <mat-card-content>
       <p class="intro"><mat-icon>info</mat-icon>{{ 'onboarding.adoptIntro' | translate }}</p>
-      <div class="section-title"><mat-icon>groups</mat-icon><span>{{ 'onboarding.adoptCandidates' | translate }}</span></div>
+      <div class="section-title"><mat-icon>groups</mat-icon><span>{{ 'onboarding.adoptCandidates' | translate }}</span>
+        <span class="pick-hint"><mat-icon>touch_app</mat-icon>{{ 'onboarding.adoptPick' | translate }}</span></div>
       <div class="table-scroll">
         <table mat-table [dataSource]="candidatesDS" [trackBy]="trackByErp" class="full">
           <ng-container matColumnDef="erp"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.customer' | translate }}</th><td mat-cell *matCellDef="let c"><strong>{{ c.ERPCustomerID }}</strong></td></ng-container>
@@ -19,6 +20,8 @@
           <ng-container matColumnDef="flows"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.flowsCount' | translate }}</th><td mat-cell *matCellDef="let c">{{ c.Flows }}</td></ng-container>
           <ng-container matColumnDef="template"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.template' | translate }}</th>
             <td mat-cell *matCellDef="let c"><span *ngIf="c.TemplateKey; else none" class="chip">{{ c.TemplateKey }}</span><ng-template #none><span class="muted">-</span></ng-template></td></ng-container>
+          <ng-container matColumnDef="open"><th mat-header-cell *matHeaderCellDef></th>
+            <td mat-cell *matCellDef="let c" class="open-cell"><mat-icon class="open">{{ c === selected ? 'radio_button_checked' : 'chevron_right' }}</mat-icon></td></ng-container>
           <tr mat-header-row *matHeaderRowDef="candidateColumns"></tr>
           <tr mat-row *matRowDef="let row; columns: candidateColumns" class="clickable" [class.selected]="row === selected" (click)="select(row)"></tr>
         </table>
@@ -28,9 +31,11 @@
     </mat-card-content>
   </mat-card>
 
-  <mat-card *ngIf="selected">
+  <mat-card *ngIf="selected" #formCard class="form-card">
     <mat-card-content>
-      <div class="section-title"><mat-icon>tune</mat-icon><span>{{ selected.ERPCustomerID }}</span></div>
+      <div class="section-title form-title"><mat-icon>how_to_reg</mat-icon><span>{{ 'onboarding.adopt' | translate }} {{ selected.ERPCustomerID }}</span>
+        <span class="code">{{ selected.MarketplaceCode }}</span>
+        <span class="muted">{{ selected.ActiveRoutes }} / {{ selected.Routes }} {{ 'onboarding.routesActiveShort' | translate }} · {{ selected.Flows }} {{ 'onboarding.flowsCount' | translate | lowercase }}</span></div>
       <div class="form-row">
         <mat-form-field appearance="outline">
           <mat-label>{{ 'onboarding.template' | translate }}</mat-label>
@@ -82,7 +87,7 @@
         <div class="adopt-bar">
           <button mat-button (click)="closePlan()" [disabled]="!!busy">{{ 'onboarding.cancel' | translate }}</button>
           <mat-checkbox [(ngModel)]="reviewed" [disabled]="!plan.canApply">{{ 'onboarding.adoptReviewed' | translate }}</mat-checkbox>
-          <button mat-flat-button class="btn-main" (click)="adopt()" [disabled]="!plan.canApply || !reviewed || !!busy">
+          <button mat-flat-button class="btn-adopt" (click)="adopt()" [disabled]="!plan.canApply || !reviewed || !!busy">
             <mat-icon>how_to_reg</mat-icon>{{ 'onboarding.adopt' | translate }}
           </button>
         </div>

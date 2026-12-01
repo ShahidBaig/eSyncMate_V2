@@ -467,3 +467,11 @@ Analyse the lead's two documents and produce one final development plan for revi
   Texts en / es; help guide and runbook say "Run now". Browser-checked on ZZTEST01 (safe-pointed): run now, forced activate
   (green edge, 2 / 2, scheduled chips) and deactivate. Wizard credentials overlap (user screenshot was before the earlier fix)
   re-checked: help texts push the next row down.
+
+### Step 44: list page and adopt view made friendlier (user: "check the adopt view and list page UI") (2026-12-01)
+- List: Flows column (active / all, green / grey dot; API customers returns Flows + ActiveFlows), "x.y.z available" when the
+  template is newer than the customer's version (re-apply hint), arrow + hover + tooltip on rows, template cards with orange
+  top edge, lift on hover and "+ New customer".
+- Adopt: hint "Click a customer to plan its adoption", arrow / radio mark per row, selected row clearly marked (on the cells:
+  the table paints over a row colour), form card with orange edge "Adopt <ERP> · <CODE> · routes / flows", scrolls into view,
+  wider Template field, green Adopt button. Browser-checked (MIC1300MP plan only, Cancel); no real customer adopted.

@@ -615,6 +615,11 @@
     "planChanges": "Show the plan",
     "running": "Running...",
     "scheduled": "scheduled",
-    "routesActiveShort": "routes active"
+    "routesActiveShort": "routes active",
+    "flowsActive": "Flows (active / all)",
+    "available": "available",
+    "updateHint": "A newer template version exists: open the customer and use Re-apply template (the plan shows what changes).",
+    "openCustomer": "Open the customer page",
+    "adoptPick": "Click a customer to plan its adoption"
   }
 }

@@ -31,7 +31,7 @@ export class OnboardingComponent implements OnInit {
   @ViewChild('custPager') set custPager(p: MatPaginator) { if (p) this.customersDS.paginator = p; }
   templates: any[] = [];
   isLoading = false;
-  readonly columns = ['erpCustomerId', 'template', 'mode', 'objects', 'lastAction', 'lastRunDate'];
+  readonly columns = ['erpCustomerId', 'template', 'mode', 'flows', 'objects', 'lastAction', 'lastRunDate', 'open'];
 
   constructor(private onboarding: OnboardingService, private toast: NgToastService, private router: Router, private dialog: MatDialog) {}
 
@@ -43,13 +43,14 @@ export class OnboardingComponent implements OnInit {
     this.isLoading = true;
 
     this.onboarding.templates().subscribe({
-      next: (res) => (this.templates = res?.data || []),
+      next: (res) => { this.templates = res?.data || []; this.markUpdates(); },
       error: (err) => this.showError(err, 'templates'),
     });
 
     this.onboarding.customers().subscribe({
       next: (res) => {
         this.customers = res?.data || [];
+        this.markUpdates();
         this.customersDS.data = this.customers;
         this.isLoading = false;
       },
@@ -62,6 +63,20 @@ export class OnboardingComponent implements OnInit {
 
   newCustomer(template?: any): void {
     this.router.navigate(['edi/onboarding/new'], { queryParams: template ? { template: template.key } : {} });
+  }
+
+  // a customer on an older template version than the current one: show "x.y.z available" (re-apply from its page)
+  private markUpdates(): void {
+    const latest = new Map<string, string>(this.templates.map((t: any) => [t.key, t.version]));
+    const newer = (a: string, b: string) => {
+      const x = (a || '').split('.').map(Number), y = (b || '').split('.').map(Number);
+      for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+      return false;
+    };
+    this.customers.forEach(c => {
+      const v = latest.get(c.TemplateKey);
+      c.UpdateTo = v && newer(v, c.TemplateVersion) ? v : null;
+    });
   }
 
   adoptCustomer(): void {

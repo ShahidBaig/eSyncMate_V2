@@ -197,6 +197,8 @@ namespace eSyncMate.Processor.Controllers
         {
             Data = Rows(@"SELECT P.ERPCustomerID, P.TemplateKey, P.TemplateVersion, P.Mode, P.MarketplaceLabel, P.CreatedDate, P.ModifiedDate,
                                  (SELECT COUNT(*) FROM dbo.ProvisionedObjects O WHERE O.ProvisionedCustomerId = P.Id) AS Objects,
+                                 (SELECT COUNT(*) FROM dbo.Flows F WHERE F.CustomerID = P.ERPCustomerID AND ISNULL(F.Status, '') <> 'DELETED') AS Flows,
+                                 (SELECT COUNT(*) FROM dbo.Flows F WHERE F.CustomerID = P.ERPCustomerID AND F.Status = 'Active') AS ActiveFlows,
                                  R.Action AS LastAction, R.Result AS LastResult, R.StartedDate AS LastRunDate
                           FROM dbo.ProvisionedCustomers P
                                OUTER APPLY (SELECT TOP 1 Action, Result, StartedDate FROM dbo.ProvisioningRuns X WHERE X.ERPCustomerID = P.ERPCustomerID ORDER BY X.Id DESC) R

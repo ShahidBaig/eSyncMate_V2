@@ -32,7 +32,30 @@
 
   tr.clickable { cursor: pointer; }
   tr.clickable:hover { background: #fff7ed; }
-  tr.selected { background: #ffedd5; }
+  tr.clickable:hover .open { color: #e8834a; }
+  // on the cells: the table paints its own cell background over a row colour
+  tr.selected td { background: #ffedd5 !important; }
+  tr.selected td:first-child { box-shadow: inset 4px 0 0 #e8834a; }
+  tr.selected td strong { color: #c2410c; }
+  tr.selected .open { color: #e8834a; }
+  .open-cell { width: 32px; text-align: right; }
+  .open { color: #cbd5e1; vertical-align: middle; }
+
+  .pick-hint {
+    display: inline-flex; align-items: center; gap: 4px; margin-left: 12px;
+    font-size: 12px; font-weight: 400; color: #64748b;
+    mat-icon { font-size: 16px; width: 16px; height: 16px; color: #94a3b8; }
+  }
+
+  .form-card { border-top: 3px solid #e8834a; scroll-margin-top: 70px; }
+  .form-title {
+    .code { font-size: 11px; font-weight: 600; color: #e8834a; border: 1px solid #f5c3a3; background: #fff7ed; border-radius: 10px; padding: 0 8px; }
+    .muted { font-weight: 400; }
+  }
+
+  .btn-adopt { background: #16a34a; color: #fff; border-radius: 16px; }
+  .btn-adopt:hover:not([disabled]) { background: #15803d; }
+  .btn-adopt:disabled { background: #e2e8f0; color: #94a3b8; }
 
   .muted { color: #94a3b8; font-size: 13px; }
 
@@ -42,6 +65,7 @@
     align-items: flex-start;
     flex-wrap: wrap;
     mat-form-field { min-width: 280px; }
+    mat-form-field:first-child { min-width: 340px; }   // "Michaels (Mirakl) (michaels)" fits
     .btn-main { margin-top: 10px; }
   }
 
