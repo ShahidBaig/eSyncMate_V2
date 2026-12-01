@@ -51,6 +51,7 @@ All SQL scripts of this task go in this folder.
 | `OB_06_CustomerSettings_PriceRule.sql` (+ `_Verify`, `_Revert`) | P1-05 | Table `CustomerSettings` with the four Amazon seller ids (`amazon.sellerId`); `Sp_GetAmazonSellerId` reads it first (literals stay as fallback). `Sp_ProductPrices`: auto-approve by `Marketplaces.AutoApprovePrices` (MACYS, LOWES, MICHAELS, KNOT) in place of the list of four customer ids. Stops when a customer would change. | Applied on dev 2026-11-30. Not at the client yet. Needs OB_01. |
 | `OB_07_AmazonWarehouseMap_Default.sql` (+ `_Revert`) | P2-05 | Drops the default `'AMA1005'` of `AmazonWarehouseMap.CustomerID` (a row must name its customer). No row changed. The dry run doubles as the check. | Tested on dev inside a rolled-back transaction (the table does not exist on dev). Not at the client yet. Independent. |
 | `OB_08_Provisioning_Registry.sql` (+ `_Verify`, `_Revert`) | P4-01 | Creates ProvisionedCustomers, ProvisionedObjects, ProvisioningRuns (the onboarding engine's record of what it created / adopted, and its run log). Adds only. Revert refuses while the tables hold rows. | Applied on dev 2026-11-30 (dry run, apply, verify ALL OK, re-run, revert, apply again, refusal with rows). Not at the client. Independent. |
+| `OB_08_Onboarded_Customer_Check.sql` | P4-04 | Reads only. For one customer: registry entry, every owned object (row exists? status / job, connector stored encrypted?), rows NOT owned by onboarding, last 20 runs. | Tested on dev on a fresh demo customer: 36 of 36 "row exists", 0 not encrypted. |
 
 Naming (sub-task numbers are the lead's):
 
@@ -437,4 +438,33 @@ of the connector data, so every SPARS / database connector looked changed; the k
 its control character is escaped, so a new connector without its secret was not refused.
 
 Test runner: `-- demo create` / `-- demo remove` make / remove ZZKNOT01 to look at in the browser.
+
+### P4-04 continued: edits outside onboarding, restore, browser check (2026-12-01)
+
+- The plan now compares the real rows with the template: per object `changedOutside` lists the fields edited outside
+  onboarding (connectors: every non-secret field incl. name, headers / parameters without their values; routes: name, type,
+  connectors, map, group, partner group - never Status / schedule / job), plus a warning. Such edits are left as they are,
+  unless the request sets `restoreChangedOutside` (re-apply only): then those rows are Update "restore the template values".
+- The applier's connector update no longer uses `EncryptionHelper.MergeConnectorData`: the template's values win, also an
+  EMPTY one; properties the template does not set are kept; secrets left blank are kept through their keep markers.
+- Browser check on dev (demo customer ZZDEMO01, removed afterwards): Customers, Routes (8 In-Active routes, the route dialog
+  resolves parties, connectors and partner group) and Connectors screens show it; the connector dialog decrypts the
+  onboarding-encrypted data (proof the API uses the same key); a URL changed in the dialog is stored encrypted with the key
+  untouched; the plan reported "changed outside: Url"; `demo restore` (re-apply with restore) put the template URL back; the
+  dialog shows the restored connector.
+- Test runner commands (dev only): `demo create | restore | remove` (ZZDEMO01 - never used by the tests), `plan-demo`,
+  `connector-check <id> [<expected secret>]` (stored encrypted?, plain fields, secrets as EMPTY / set / = expected - never
+  a value).
+- Tests: 9 more in the re-apply group (32); Registry / Plan / Apply / Re-apply 90 PASS; golden unchanged.
+
+Found on the existing Setup screen (NOT changed here - for the lead):
+1. The Edit Connector dialog shows header and parameter VALUES in clear text (the API masks only top-level fields such as
+   ConsumerSecret). On the Mirakl connectors (Lowe's, Knot, Macy's, Michaels) that is the API key, visible to every user
+   with the Setup menu.
+2. The Edit Connector dialog cannot empty Url, BaseUrl, Host, Command, AuthType or Username: `MergeConnectorData` treats a
+   blank value of these "sensitive" fields as "keep the stored value", so the screen says "updated" and keeps the old value.
+
+Lesson from this step: the API locks the build output - stop it before a build, and run nothing unless the build said
+"Build succeeded" (a failed build once ran the old test program, whose tests removed the first demo customer; nothing else
+was touched, dev was clean afterwards).
 

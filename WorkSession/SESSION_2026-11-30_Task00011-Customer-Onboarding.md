@@ -325,5 +325,16 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Browser**: demo customer ZZKNOT01 created on dev (customer 15, routes 146-153), API started on :5000; the UI asks for a
   login - waiting for the user to log in.
 
+### Step 29: P4-04 continued - browser check, edits outside onboarding, restore, check script (2026-12-01)
+- User logged in to the local app (test login given in chat; not written here). Demo customer ZZDEMO01 created, checked on
+  Customers / Routes / Connectors screens, connector 259 edited in the dialog (URL), stored encrypted with key untouched.
+- New: plan `changedOutside` + warning; request `restoreChangedOutside`; applier connector merge where template values win
+  (MergeConnectorData kept a blank Url, so the edit could not be undone from the screen nor by onboarding before).
+- New script `OB_08_Onboarded_Customer_Check.sql` (reads only), tested on dev. Runner commands demo / plan-demo / connector-check.
+- Mistake: built while the API was running -> build failed -> old test program ran the whole suite and removed the first demo
+  customer (ZZKNOT01). Demo now uses ZZDEMO01; API stopped before builds; commands run only after "Build succeeded".
+- Findings for the lead: header values shown in clear in the Edit Connector dialog; the dialog cannot empty Url / BaseUrl / ...
+- Result: Registry / Plan / Apply / Re-apply 90 PASS, golden unchanged, dev clean (no ZZ rows, registry empty).
+
 ## Summary
 (fill at the end)

@@ -21,15 +21,63 @@ void Check(string name, bool ok, string detail = "")
         failures++;
 }
 
-// Task 00011 [P4-04]: "demo create" / "demo remove" = Knot test customer ZZKNOT01 on the dev database, to look at in the browser
+// Task 00011 [P4-04]: "connector-check <id> [<expected secret>]" = how a connector is stored (dev database). Prints names and states, never a value of a secret.
+if (args.Length > 1 && args[0].Equals("connector-check", StringComparison.OrdinalIgnoreCase))
+{
+    using var l_Connection = new System.Data.SqlClient.SqlConnection(Golden.DevConnection());
+    using var l_Command = new System.Data.SqlClient.SqlCommand("SELECT Name, Data, ModifiedDate FROM dbo.Connectors WHERE Id = @id", l_Connection);
+    l_Command.Parameters.AddWithValue("@id", int.Parse(args[1]));
+    l_Connection.Open();
+    using var l_Reader = l_Command.ExecuteReader();
+    if (!l_Reader.Read()) { Console.WriteLine("no connector " + args[1]); return 1; }
+    string l_Stored = Convert.ToString(l_Reader["Data"]) ?? "";
+    var l_Data = Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(l_Stored, CommonUtils.EncryptionKey) ?? "{}");
+    string l_Expected = args.Length > 2 ? args[2] : "";
+    string State(string? value) => string.IsNullOrEmpty(value) ? "EMPTY" : (l_Expected.Length > 0 && value == l_Expected ? "= expected value" : $"set ({value.Length} characters)");
+    Console.WriteLine($"connector {args[1]} \"{l_Reader["Name"]}\" modified {l_Reader["ModifiedDate"]}");
+    Console.WriteLine($"  stored encrypted (ENC:): {l_Stored.StartsWith("ENC:")}");
+    foreach (string l_Plain in new[] { "ConnectivityType", "AuthType", "BaseUrl", "Url", "Method", "BodyFormat", "CustomerID" })
+        Console.WriteLine($"  {l_Plain} = {(string?)l_Data.GetValue(l_Plain, StringComparison.OrdinalIgnoreCase)}");
+    foreach (string l_Secret in new[] { "ConsumerKey", "ConsumerSecret", "Token", "Password" })
+        if (l_Data.GetValue(l_Secret, StringComparison.OrdinalIgnoreCase) != null) Console.WriteLine($"  {l_Secret}: {State((string?)l_Data.GetValue(l_Secret, StringComparison.OrdinalIgnoreCase))}");
+    foreach (var l_Header in (l_Data.GetValue("Headers", StringComparison.OrdinalIgnoreCase) as Newtonsoft.Json.Linq.JArray)?.OfType<Newtonsoft.Json.Linq.JObject>() ?? Enumerable.Empty<Newtonsoft.Json.Linq.JObject>())
+        Console.WriteLine($"  header {(string?)l_Header.GetValue("Name", StringComparison.OrdinalIgnoreCase)}: {State((string?)l_Header.GetValue("Value", StringComparison.OrdinalIgnoreCase))}");
+    return 0;
+}
+
+// Task 00011 [P4-04]: "plan-demo" = plan of the demo customer ZZDEMO01 without secrets (as a re-apply would see it)
+if (args.Length > 0 && args[0].Equals("plan-demo", StringComparison.OrdinalIgnoreCase))
+{
+    var l_DemoPlan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(Golden.DevConnection(), CommonUtils.EncryptionKey).Plan(new eSyncMate.Processor.Provisioning.ProvisioningRequest
+        { TemplateKey = "knot", ERPCustomerID = "ZZDEMO01", MarketplaceLabel = "ZZ Demo Knot 01", Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } } });
+    Console.WriteLine("PLAN " + l_DemoPlan.Summary + (l_DemoPlan.CanApply ? " (can apply)" : " (cannot apply)"));
+    foreach (var l_Item in l_DemoPlan.Items.Where(i => i.Action != "No change" || i.ChangedOutside.Count > 0))
+        Console.WriteLine($"  {l_Item.Action,-9} {l_Item.ItemKey} {l_Item.ExistingId} {l_Item.Reason} {(l_Item.ChangedOutside.Count > 0 ? "| changed outside: " + string.Join(", ", l_Item.ChangedOutside) : "")}");
+    foreach (string l_Warning in l_DemoPlan.Warnings.Where(w => !w.Contains("Onboarding.Platform"))) Console.WriteLine("  WARNING " + l_Warning);
+    foreach (string l_Error in l_DemoPlan.Errors) Console.WriteLine("  ERROR " + l_Error);
+    return 0;
+}
+
+// Task 00011 [P4-04]: "demo create" / "demo remove" = Knot test customer ZZDEMO01 on the dev database, to look at in the browser
 if (args.Length > 1 && args[0].Equals("demo", StringComparison.OrdinalIgnoreCase))
 {
     string l_Dev = Golden.DevConnection();
+    if (args[1].Equals("restore", StringComparison.OrdinalIgnoreCase))
+    {
+        var l_Restore = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_Dev, CommonUtils.EncryptionKey).ReApply(new eSyncMate.Processor.Provisioning.ProvisioningRequest
+        {
+            TemplateKey = "knot", ERPCustomerID = "ZZDEMO01", MarketplaceLabel = "ZZ Demo Knot 01", RestoreChangedOutside = true,
+            Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } }
+        }, 1);
+        Console.WriteLine(l_Restore.Message);
+        foreach (var l_Item in l_Restore.Plan.Items.Where(i => i.Action == "Update")) Console.WriteLine($"  Update {l_Item.ItemKey} {l_Item.ExistingId}: {l_Item.Reason}");
+        return l_Restore.Success ? 0 : 1;
+    }
     if (args[1].Equals("create", StringComparison.OrdinalIgnoreCase))
     {
         var l_Demo = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_Dev, CommonUtils.EncryptionKey).Apply(new eSyncMate.Processor.Provisioning.ProvisioningRequest
         {
-            TemplateKey = "knot", ERPCustomerID = "ZZKNOT01", MarketplaceLabel = "ZZ Knot Test 01",
+            TemplateKey = "knot", ERPCustomerID = "ZZDEMO01", MarketplaceLabel = "ZZ Demo Knot 01",
             Values = new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = "zz-demo-not-a-real-key-0000000000" },
             Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } }
         }, 1);
@@ -39,7 +87,7 @@ if (args.Length > 1 && args[0].Equals("demo", StringComparison.OrdinalIgnoreCase
     }
     using var l_Connection = new System.Data.SqlClient.SqlConnection(l_Dev);
     using var l_Command = new System.Data.SqlClient.SqlCommand(@"
-        DECLARE @erp VARCHAR(50) = 'ZZKNOT01'; DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+        DECLARE @erp VARCHAR(50) = 'ZZDEMO01'; DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
         DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
         DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
         DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
@@ -49,7 +97,7 @@ if (args.Length > 1 && args[0].Equals("demo", StringComparison.OrdinalIgnoreCase
         DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;
         SELECT (SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp) + (SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp);", l_Connection);
     l_Connection.Open();
-    Console.WriteLine("ZZKNOT01 removed; rows left: " + l_Command.ExecuteScalar());
+    Console.WriteLine("ZZDEMO01 removed; rows left: " + l_Command.ExecuteScalar());
     return 0;
 }
 
@@ -774,6 +822,48 @@ void ReApplyTests()
 
         var l_After = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).Plan(Knot(null));
         Check($"plan 1.1.0 again: everything No change ({l_After.Summary})", l_After.Items.All(i => i.Action == "No change"));
+
+        // 3b. edits made outside onboarding (like the Setup screens do): reported, kept, and restored only when asked
+        {
+            var l_Data = Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Text("SELECT Data FROM dbo.Connectors WHERE Id = " + l_MiraklId), CommonUtils.EncryptionKey)!);
+            l_Data["Url"] = "api/orders?edited-by-hand=1";
+            Exec($"UPDATE dbo.Connectors SET Data = '{eSyncMate.Processor.Helpers.EncryptionHelper.EncryptConnectorData(l_Data.ToString(Newtonsoft.Json.Formatting.None), CommonUtils.EncryptionKey)}' WHERE Id = {l_MiraklId}");
+            Exec($"UPDATE dbo.Routes SET RouteGroup = 'Edited by hand' WHERE Id = {l_RouteId}");
+
+            var l_Edited = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).Plan(Knot(null));
+            var l_EditedConnector = l_Edited.Items.Single(i => i.ItemKey == "connector." + l_GetOrders.Source.Connector);
+            var l_EditedRoute = l_Edited.Items.Single(i => i.ItemKey == "route." + l_GetOrders.Id);
+            Check("hand edits: the plan reports them per field (connector Url, route group), still No change", l_EditedConnector.ChangedOutside.SequenceEqual(new[] { "Url" })
+                && l_EditedRoute.ChangedOutside.SequenceEqual(new[] { "Route group" }) && l_Edited.Items.All(i => i.Action == "No change"),
+                string.Join(" | ", l_Edited.Items.Where(i => i.ChangedOutside.Count > 0).Select(i => i.ItemKey + ": " + string.Join(",", i.ChangedOutside))));
+            Check("... with a warning that names the field (never a secret)", l_Edited.Warnings.Count(w => w.Contains("changed outside onboarding")) == 2 && !Newtonsoft.Json.JsonConvert.SerializeObject(l_Edited).Contains(l_KeyA));
+
+            var l_Keep = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).ReApply(Knot(null), 1);
+            Check("re-apply WITHOUT the restore option leaves the hand edits", l_Keep.Success && Text($"SELECT RouteGroup FROM dbo.Routes WHERE Id = {l_RouteId}") == "Edited by hand"
+                && Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Text("SELECT Data FROM dbo.Connectors WHERE Id = " + l_MiraklId), CommonUtils.EncryptionKey)!)["Url"]!.ToString() == "api/orders?edited-by-hand=1");
+
+            var l_RestoreRequest = Knot(null); l_RestoreRequest.RestoreChangedOutside = true;
+            var l_RestorePlan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).Plan(l_RestoreRequest);
+            Check("with RestoreChangedOutside: exactly those two rows are Update (\"restore the template values\")",
+                l_RestorePlan.Items.Where(i => i.Action == "Update").Select(i => i.ItemKey).OrderBy(x => x).SequenceEqual(new[] { "connector." + l_GetOrders.Source.Connector, "route." + l_GetOrders.Id }.OrderBy(x => x))
+                && l_RestorePlan.Items.Where(i => i.Action == "Update").All(i => (i.Reason ?? "").StartsWith("restore the template values")));
+            var l_Restored = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).ReApply(l_RestoreRequest, 1);
+            Check("... applied: the template URL and group are back", l_Restored.Success && Text($"SELECT RouteGroup FROM dbo.Routes WHERE Id = {l_RouteId}") == "Orders ZZ"
+                && Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Text("SELECT Data FROM dbo.Connectors WHERE Id = " + l_MiraklId), CommonUtils.EncryptionKey)!)["Url"]!.ToString() == "api/orders?zz=1", l_Restored.Message);
+            Check("... the key, Status, JobID and schedule are untouched", MiraklSecret(l_MiraklId) == l_KeyA && Text($"SELECT CONCAT(Status, '|', JobID, '|', RepeatCount) FROM dbo.Routes WHERE Id = {l_RouteId}") == "Active|ZZJOB|7");
+            Check("... and the plan is clean again", new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).Plan(Knot(null)).Items.All(i => i.Action == "No change" && i.ChangedOutside.Count == 0));
+
+            // a template value that is EMPTY is restored too (the edit screen cannot empty a Url: it keeps the stored value of a blank field)
+            string l_V13 = Version("1.3.0", k => { });     // shipped template: the Get Orders connector has an empty Url
+            l_Data["Url"] = "api/orders?edited-by-hand=2";
+            Exec($"UPDATE dbo.Connectors SET Data = '{eSyncMate.Processor.Helpers.EncryptionHelper.EncryptConnectorData(l_Data.ToString(Newtonsoft.Json.Formatting.None), CommonUtils.EncryptionKey)}' WHERE Id = {l_MiraklId}");
+            var l_Empty = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey, l_V13).ReApply(l_RestoreRequest, 1);
+            Check("an EMPTY template value is written too (Url back to empty, key kept)", l_Empty.Success
+                && Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Text("SELECT Data FROM dbo.Connectors WHERE Id = " + l_MiraklId), CommonUtils.EncryptionKey)!)["Url"]!.ToString() == ""
+                && MiraklSecret(l_MiraklId) == l_KeyA, l_Empty.Message);
+            var l_Back = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).ReApply(Knot(null), 1);
+            Check("... back on 1.1.0 for the next checks", l_Back.Success, l_Back.Message);
+        }
 
         // 4. a new key given on re-apply is seen and written
         var l_NewKeyPlan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).Plan(Knot(l_KeyB));

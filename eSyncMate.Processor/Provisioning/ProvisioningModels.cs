@@ -30,6 +30,12 @@ namespace eSyncMate.Processor.Provisioning
         [JsonProperty("optionalRoutes")] public List<string> OptionalRoutes { get; set; } = new();
 
         /// <summary>Route / flow-detail schedule dates; empty = today 00:00 and five years later.</summary>
+        /// <summary>
+        /// Task 00011 [P4-04]: re-apply only - rows of the customer that were changed outside onboarding (Setup screens) get
+        /// the template's values back. Without it such edits are only reported (plan warning) and left as they are.
+        /// </summary>
+        [JsonProperty("restoreChangedOutside")] public bool RestoreChangedOutside { get; set; }
+
         [JsonProperty("startDate")] public DateTime? StartDate { get; set; }
         [JsonProperty("endDate")] public DateTime? EndDate { get; set; }
     }
@@ -83,6 +89,12 @@ namespace eSyncMate.Processor.Provisioning
         [JsonProperty("existingId")] public int? ExistingId { get; set; }
 
         [JsonProperty("reason")] public string? Reason { get; set; }
+
+        /// <summary>
+        /// Task 00011 [P4-04]: fields of the existing row that differ from the template although onboarding did not change
+        /// them (edited on a Setup screen). Shown so a re-apply never overwrites such an edit unnoticed. Never secret values.
+        /// </summary>
+        [JsonProperty("changedOutside")] public List<string> ChangedOutside { get; set; } = new();
 
         /// <summary>What would be written, secrets shown as {{secret:&lt;field&gt;}}. Safe for the run log and the screen.</summary>
         [JsonProperty("display")] public JObject Display { get; set; } = new();

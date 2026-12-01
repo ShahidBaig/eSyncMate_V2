@@ -374,6 +374,20 @@ namespace eSyncMate.Processor.Provisioning
                     l_Plan.Errors.Add($"{l_Item.Name}: is new, so its secret(s) must be given ({string.Join(", ", KeptFields(l_Item.Payload))}).");
             }
 
+            // rows of this customer edited outside onboarding (Setup screens): reported, never silently overwritten
+            foreach (ProvisioningPlanItem l_Item in l_Plan.Items.Where(i => i.ExistingId != null && l_Owned.ContainsKey(i.ItemKey) && i.Action != ProvisioningPlan.Conflict))
+            {
+                l_Item.ChangedOutside = ChangedOutside(l_Db, l_Item, l_Owned);
+                if (l_Item.ChangedOutside.Count > 0 && request.RestoreChangedOutside && l_Item.Action == ProvisioningPlan.NoChange)
+                {
+                    l_Item.Action = ProvisioningPlan.Update;
+                    l_Item.Reason = $"restore the template values of {string.Join(", ", l_Item.ChangedOutside)} (changed outside onboarding)";
+                }
+                if (l_Item.ChangedOutside.Count > 0)
+                    l_Plan.Warnings.Add($"{l_Item.Name}: changed outside onboarding ({string.Join(", ", l_Item.ChangedOutside)})"
+                        + (l_Item.Action == ProvisioningPlan.Update ? " - the apply WILL overwrite these with the template." : " - left as it is (the template did not change)."));
+            }
+
             foreach (ProvisioningPlanItem l_Item in l_Plan.Items.Where(i => i.ObjectType == "Connector" && i.Action == ProvisioningPlan.NoChange && i.ExistingId != null))
             {
                 JObject? l_Stored = StoredData(l_Db, l_Item.ExistingId!.Value);
@@ -442,6 +456,58 @@ namespace eSyncMate.Processor.Provisioning
                     l_Item.Action = ProvisioningPlan.Create;
                 }
             }
+        }
+
+        // ---------------------------------------------------------------- edits outside onboarding
+
+        /// <summary>Names of the fields whose stored value differs from what the template gives (connectors: non-secret data; routes: all but status / schedule / dates / job).</summary>
+        private List<string> ChangedOutside(Db db, ProvisioningPlanItem item, Dictionary<string, ProvisionedObject> owned)
+        {
+            List<string> l_Changed = new();
+            int l_Id = item.ExistingId!.Value;
+
+            if (item.ObjectType == "Connector")
+            {
+                if (!string.Equals(db.String("SELECT Name FROM dbo.Connectors WHERE Id = CAST(@v AS INT)", l_Id.ToString()), (string?)item.Display["Name"], StringComparison.Ordinal))
+                    l_Changed.Add("Name");
+
+                JObject? l_Stored = StoredData(db, l_Id);
+                if (l_Stored == null) return l_Changed;
+
+                foreach (JProperty l_Property in ((JObject)item.Display["Data"]!).Properties())
+                {
+                    if (l_Property.Value.ToString().Contains("{{secret:")) continue;                     // secrets: compared elsewhere, never shown
+                    JToken? l_Old = l_Stored.GetValue(l_Property.Name, StringComparison.OrdinalIgnoreCase);
+                    string l_New = l_Property.Value.Type == JTokenType.String ? (string?)l_Property.Value ?? "" : l_Property.Value.ToString(Formatting.None);
+                    string l_Was = l_Old == null ? "" : l_Old.Type == JTokenType.String ? (string?)l_Old ?? "" : l_Old.ToString(Formatting.None);
+                    if (l_Property.Value.Type == JTokenType.Array || l_Property.Value.Type == JTokenType.Object)
+                    {
+                        // headers / parameters: compare without the secret values
+                        if (!string.Equals(Mask((JObject)new JObject { ["x"] = l_Old?.DeepClone() }, new()).ToString(Formatting.None),
+                                           Mask((JObject)new JObject { ["x"] = l_Property.Value.DeepClone() }, new()).ToString(Formatting.None), StringComparison.Ordinal))
+                            l_Changed.Add(l_Property.Name);
+                        continue;
+                    }
+                    if (!string.Equals(l_Was, l_New, StringComparison.Ordinal)) l_Changed.Add(l_Property.Name);
+                }
+            }
+            else if (item.ObjectType == "Route")
+            {
+                DataTable l_Row = db.Table("SELECT Name, TypeId, SourceConnectorId, DestinationConnectorId, ISNULL(MapId, 0) AS MapId, RouteGroup, PartyGroupId FROM dbo.Routes WHERE Id = CAST(@v AS INT)", l_Id.ToString());
+                if (l_Row.Rows.Count == 0) return l_Changed;
+                DataRow r = l_Row.Rows[0];
+                int? OwnedId(string key) => owned.TryGetValue(key, out ProvisionedObject? o) ? o.ObjectId : null;
+
+                if (Convert.ToString(r["Name"]) != (string?)item.Payload["Name"]) l_Changed.Add("Name");
+                if (Convert.ToInt32(r["TypeId"]) != (int)item.Payload["TypeId"]!) l_Changed.Add("Route type");
+                if (Convert.ToInt32(r["SourceConnectorId"]) != OwnedId((string)item.Payload["SourceConnector"]!)) l_Changed.Add("Source connector");
+                if (Convert.ToInt32(r["DestinationConnectorId"]) != OwnedId((string)item.Payload["DestinationConnector"]!)) l_Changed.Add("Destination connector");
+                if (Convert.ToInt32(r["MapId"]) != ((int?)item.Payload["MapId"] ?? 0)) l_Changed.Add("Map");
+                if ((Convert.ToString(r["RouteGroup"]) ?? "") != ((string?)item.Payload["RouteGroup"] ?? "")) l_Changed.Add("Route group");
+                if (Convert.ToInt32(r["PartyGroupId"]) != OwnedId((string)item.Payload["PartnerGroup"]!)) l_Changed.Add("Partner group");
+            }
+
+            return l_Changed;
         }
 
         // ---------------------------------------------------------------- re-apply: keep stored secrets

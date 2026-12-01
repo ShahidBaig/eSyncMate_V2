@@ -243,7 +243,16 @@ namespace eSyncMate.Processor.Provisioning
                             throw new InvalidOperationException($"{item.Name}: a secret was left blank but the connector has no stored value at {l_Keep.Path}.");
                         l_Keep.Value = l_Old;
                     }
-                    string l_Merged = EncryptionHelper.MergeConnectorData(l_Incoming.ToString(Formatting.None), l_Stored, _encryptionKey);
+                    // the template's values win, also an empty one (EncryptionHelper.MergeConnectorData would keep the stored value
+                    // of a blank Url / BaseUrl / Command / ...: right for the edit screen, wrong here); properties the template
+                    // does not set are kept from the stored data
+                    JObject l_Result = (JObject)l_StoredData.DeepClone();
+                    foreach (JProperty l_Property in l_Incoming.Properties())
+                    {
+                        JProperty? l_Same = l_Result.Properties().FirstOrDefault(x => x.Name.Equals(l_Property.Name, StringComparison.OrdinalIgnoreCase));
+                        if (l_Same != null) l_Same.Value = l_Property.Value.DeepClone(); else l_Result[l_Property.Name] = l_Property.Value.DeepClone();
+                    }
+                    string l_Merged = l_Result.ToString(Formatting.None);
                     Exec(c, t, "UPDATE dbo.Connectors SET TypeId = @type, Name = @name, Data = @data, ModifiedDate = GETDATE(), ModifiedBy = @user WHERE Id = @id",
                         ("@id", l_Id), ("@type", (int)p["TypeId"]!), ("@name", S(p, "Name")), ("@data", EncryptionHelper.EncryptConnectorData(l_Merged, _encryptionKey)), ("@user", userNo));
                     break;
