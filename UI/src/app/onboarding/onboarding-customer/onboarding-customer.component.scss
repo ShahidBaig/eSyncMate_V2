@@ -30,6 +30,14 @@
   .btn-main { background: #e8834a; color: #fff; }
   .btn-main:disabled { background: #cbd5e1; color: #fff; }
 
+  // header actions: blue Re-apply (as its History icon), purple Change keys; tinted, solid on hover
+  .btn-reapply, .btn-keys { border-width: 1.5px !important; border-style: solid !important; font-weight: 600; transition: all 0.15s; }
+  .btn-reapply { color: #1d4ed8 !important; border-color: #2563eb !important; background: #eff6ff !important; }
+  .btn-reapply:hover:not([disabled]) { background: #2563eb !important; color: #fff !important; }
+  .btn-keys { color: #6d28d9 !important; border-color: #7c3aed !important; background: #f5f3ff !important; }
+  .btn-keys:hover:not([disabled]) { background: #7c3aed !important; color: #fff !important; }
+  .btn-reapply[disabled], .btn-keys[disabled] { color: #94a3b8 !important; border-color: #e2e8f0 !important; background: #f8fafc !important; }
+
   .version {
     font-size: 11px;
     border: 1px solid #cbd5e1;
@@ -212,7 +220,7 @@
     mat-icon { font-size: 18px; width: 18px; height: 18px; margin-right: 2px; }
     mat-spinner { display: inline-block; margin-right: 6px; vertical-align: middle; }
     &:hover:not([disabled]) { background: #e8834a !important; color: #fff !important; }
-    &[disabled] { border-color: #cbd5e1 !important; color: #94a3b8 !important; }
+    &[disabled] { border-color: #cbd5e1 !important; color: #94a3b8 !important; background: #f1f5f9 !important; cursor: not-allowed; pointer-events: auto; }
   }
 
   .status {

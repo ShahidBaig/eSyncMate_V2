@@ -513,3 +513,12 @@ Analyse the lead's two documents and produce one final development plan for revi
 - No merge, no release yet (user decides).
 - Resolved: the user ran ONLY the read-only pre-flight at the client; the pasted Marketplaces rows came from dev. The client
   database has no Task 00011 script applied - original state, ready for release day.
+
+### Step 48: customer page buttons + Run now only for Active routes (2026-12-01)
+- **Files changed**: UI onboarding-customer.component.html/.scss, onboarding-help-dialog.component.html, assets/translations/en.json, es.json
+- Re-apply template = blue (#2563eb), Change keys / values = purple (#7c3aed): tinted, solid on hover, grey when disabled.
+- Run now disabled (greyed, not clickable) while the route is not Active, tooltip "Route is In-Active: activate it first to use
+  Run now." - same rule as the Flows screen (view-flow-dialog). Hint + help guide texts updated (en/es). tsc OK; checked on
+  ZZTEST01 (all In-Active -> all Run now greyed). Safe order for a new customer is now: Check connections -> activate one flow
+  -> Run now on its active routes.
+- Overview document: customer page + Change keys screenshots replaced; Run now row, caption and safe-order text updated.

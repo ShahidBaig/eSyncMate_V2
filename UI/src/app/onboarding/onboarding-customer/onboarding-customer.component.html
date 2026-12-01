@@ -19,8 +19,8 @@
         </div>
         <div class="actions">
           <button mat-flat-button class="btn-main" (click)="check()" [disabled]="!!busy"><mat-icon>network_check</mat-icon>{{ 'onboarding.checkConnections' | translate }}</button>
-          <button mat-stroked-button (click)="planReapply()" [disabled]="!!busy" [matTooltip]="'onboarding.reapplyHint' | translate"><mat-icon>sync</mat-icon>{{ 'onboarding.reapply' | translate }}</button>
-          <button mat-stroked-button (click)="openValues()" [disabled]="!!busy || fields.length === 0" [matTooltip]="'onboarding.changeValuesHint' | translate"><mat-icon>vpn_key</mat-icon>{{ 'onboarding.changeValues' | translate }}</button>
+          <button mat-stroked-button class="btn-reapply" (click)="planReapply()" [disabled]="!!busy" [matTooltip]="'onboarding.reapplyHint' | translate"><mat-icon>sync</mat-icon>{{ 'onboarding.reapply' | translate }}</button>
+          <button mat-stroked-button class="btn-keys" (click)="openValues()" [disabled]="!!busy || fields.length === 0" [matTooltip]="'onboarding.changeValuesHint' | translate"><mat-icon>vpn_key</mat-icon>{{ 'onboarding.changeValues' | translate }}</button>
           <button mat-icon-button (click)="load()" [disabled]="!!busy" [matTooltip]="'onboarding.refresh' | translate"><mat-icon>refresh</mat-icon></button>
         </div>
       </div>
@@ -118,7 +118,7 @@
           <span class="status" [class.active]="r.Status === 'Active'">{{ r.Status }}</span>
           <span class="job" *ngIf="r.JobID" [matTooltip]="r.JobID"><mat-icon>event_repeat</mat-icon>{{ 'onboarding.scheduled' | translate }}</span>
           <span class="spacer"></span>
-          <button mat-stroked-button class="run-now" (click)="testRun(r)" [disabled]="!!busy" [matTooltip]="'onboarding.testRunHint' | translate">
+          <button mat-stroked-button class="run-now" (click)="testRun(r)" [disabled]="!!busy || r.Status !== 'Active'" [matTooltip]="(r.Status === 'Active' ? 'onboarding.testRunHint' : 'onboarding.routeInactive') | translate">
             <mat-icon *ngIf="!isBusy('test:' + r.ItemKey)">play_circle</mat-icon>
             <mat-spinner *ngIf="isBusy('test:' + r.ItemKey)" diameter="16"></mat-spinner>
             <span>{{ (isBusy('test:' + r.ItemKey) ? 'onboarding.running' : 'onboarding.testRun') | translate }}</span>
