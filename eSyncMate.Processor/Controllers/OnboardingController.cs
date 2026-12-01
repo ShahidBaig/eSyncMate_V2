@@ -241,7 +241,7 @@ namespace eSyncMate.Processor.Controllers
         {
             Data = new
             {
-                Customer = Rows(@"SELECT P.ERPCustomerID, P.CustomerId, P.TemplateKey, P.TemplateVersion, P.Mode, P.Prefix, P.MarketplaceLabel, P.CreatedDate, P.ModifiedDate,
+                Customer = Rows(@"SELECT P.ERPCustomerID, P.CustomerId, P.TemplateKey, P.TemplateVersion, P.Mode, P.Prefix, P.MarketplaceLabel, P.FieldValues, P.CreatedDate, P.ModifiedDate,
                                          C.Name AS CustomerName, C.MarketplaceCode
                                   FROM dbo.ProvisionedCustomers P LEFT JOIN dbo.Customers C ON C.Id = P.CustomerId WHERE P.ERPCustomerID = @erp", body.ERPCustomerID).FirstOrDefault(),
                 Objects = Rows(@"SELECT O.ItemKey, O.ObjectType, O.ObjectTable, O.ObjectId, O.TemplateVersion, O.Origin,

@@ -86,6 +86,18 @@
     .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
   }
 
+  .values {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+
+    .values-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+    .values-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 16px; align-items: start; }
+    .reason { color: #64748b; font-size: 12px; }
+    .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+  }
+
   .messages {
     border-radius: 6px;
     padding: 8px 12px;

@@ -57,6 +57,9 @@ namespace eSyncMate.Processor.Provisioning
         /// <summary>Task 00011 [P4-05] adopt: the row exists already; it is recorded in the registry and NOT changed.</summary>
         public const string Matched = "Matched";
 
+        /// <summary>Task 00011 [P7]: the non-secret field values the plan used (saved in the registry); never serialized.</summary>
+        [JsonIgnore, System.Text.Json.Serialization.JsonIgnore] public Dictionary<string, string> FieldValues { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>True for an adopt plan (existing customer taken under its template).</summary>
         [JsonProperty("adopt")] public bool Adopt { get; set; }
 

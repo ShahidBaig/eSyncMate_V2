@@ -215,7 +215,8 @@ if (args.Length > 1 && args[0].Equals("demo", StringComparison.OrdinalIgnoreCase
         var l_Demo = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_Dev, CommonUtils.EncryptionKey).Apply(new eSyncMate.Processor.Provisioning.ProvisioningRequest
         {
             TemplateKey = "knot", ERPCustomerID = "ZZDEMO01", MarketplaceLabel = "ZZ Demo Knot 01",
-            Values = new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = "zz-demo-not-a-real-key-0000000000" },
+            // the marketplace url points at localhost from the start: stored in the registry, so a re-apply / key change keeps it there
+            Values = new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = "zz-demo-not-a-real-key-0000000000", ["baseUrl"] = "http://localhost:59999/" },
             Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } }
         }, 1);
         Console.WriteLine(l_Demo.Message);
@@ -252,7 +253,7 @@ if (args.Length > 1 && args[0].Equals("demo", StringComparison.OrdinalIgnoreCase
         DELETE FROM dbo.InventoryBatchWiseFeedDetail WHERE CustomerID = @erp; DELETE FROM dbo.InventoryBatchWise WHERE CustomerID = @erp;
         DELETE FROM dbo.SCSInventoryFeed WHERE CustomerID = @erp;
         DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
-        DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+        DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp; DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
         DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
         DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
         DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
@@ -317,6 +318,7 @@ if (RunGroup("DeveloperTests")) await DeveloperTests();
 if (RunGroup("OnboardingApiTests")) await OnboardingApiTests();
 if (RunGroup("CustomerPageTests")) CustomerPageTests();
 if (RunGroup("AdoptLiveTests")) AdoptLiveTests();
+if (RunGroup("RemoveProvisionedTests")) RemoveProvisionedTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -874,6 +876,68 @@ void TestRunTests()
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
 }
 
+// ── Task 00011 [P7]: OB_11 removes a customer the wizard made (rollback of a new customer) - dev: ZZREMOVE01 ──
+void RemoveProvisionedTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P7] OB_11 remove a provisioned customer ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    const string l_Erp = "ZZREMOVE01";
+
+    string Text(string sql)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        l_Command.Parameters.AddWithValue("@erp", l_Erp);
+        l_Connection.Open();
+        return Convert.ToString(l_Command.ExecuteScalar()) ?? "";
+    }
+
+    string RunRemove(bool apply)
+    {
+        string l_Script = File.ReadAllText(Path.Combine(Golden.TaskFolder(), "OB_11_Provisioned_Customer_Remove.sql"))
+            .Replace("DECLARE @ERPCustomerID VARCHAR(50) = '';", $"DECLARE @ERPCustomerID VARCHAR(50) = '{l_Erp}';")
+            .Replace("DECLARE @Apply         BIT         = 0;", $"DECLARE @Apply         BIT         = {(apply ? 1 : 0)};");
+        var l_Messages = new System.Text.StringBuilder();
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        l_Connection.InfoMessage += (_, e) => l_Messages.Append(e.Message).Append(' ');
+        l_Connection.Open();
+        using var l_Command = new System.Data.SqlClient.SqlCommand(l_Script, l_Connection);
+        using (var l_Reader = l_Command.ExecuteReader()) { do { while (l_Reader.Read()) { } } while (l_Reader.NextResult()); }
+        return l_Messages.ToString();
+    }
+
+    // everything of the customer, counted by its own keys (independent of the registry the script reads)
+    string Count() => Text(@"SELECT CONCAT(
+        (SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp), '/', (SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp), '/',
+        (SELECT COUNT(*) FROM dbo.Connectors WHERE Name LIKE 'ZZ Remove 01%'), '/', (SELECT COUNT(*) FROM dbo.Flows WHERE CustomerID = @erp), '/',
+        (SELECT COUNT(*) FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp), '/', (SELECT COUNT(*) FROM dbo.CustomerSettings WHERE CustomerID = @erp), '/',
+        (SELECT COUNT(*) FROM dbo.PartnerGroups G JOIN dbo.Customers C ON C.Id IN (G.SourcePartyId, G.DestinationPartyId) WHERE C.ERPCustomerID = @erp), '/',
+        (SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp), '/',
+        (SELECT COUNT(*) FROM dbo.RouteLog L JOIN dbo.Routes R ON R.Id = L.RouteId WHERE R.CustomerName = @erp))");
+
+    var l_Template = eSyncMate.Processor.Provisioning.TemplateLoader.Get("knot")!;
+    var l_Request = new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Remove 01" };
+    foreach (var f in l_Template.Fields) l_Request.Values[f.Key] = f.Default ?? (f.Type == "url" ? "http://localhost:59999/" : "zz-fake-" + f.Key + "-0123456789");
+    l_Request.Warehouses.Add(new() { WHSID = "L10", Target = "ZZ-L10" });
+    var l_Made = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Apply(l_Request, 1);
+    Check("customer made by the wizard engine", l_Made.Success, l_Made.Message);
+    int l_RouteId = l_Made.Objects["route.knotGetOrders"];
+    Text($"INSERT INTO dbo.RouteLog (RouteId, Type, Message, Details, CreatedDate, CreatedBy) VALUES ({l_RouteId}, 6, 'ZZ test run', '', GETDATE(), 1); SELECT 1;");
+    string l_Before = Count();
+
+    Check("dry run changes nothing", RunRemove(false).Contains("DRY RUN") && Count() == l_Before, l_Before);
+    Text($"UPDATE dbo.Routes SET Status = 'Active' WHERE Id = {l_RouteId}; SELECT 1;");
+    Check("refused while a route is Active", RunRemove(true).Contains("REFUSED") && Count() == l_Before);
+    Text($"UPDATE dbo.Routes SET Status = 'In-Active' WHERE Id = {l_RouteId}; SELECT 1;");
+    string l_Removed = RunRemove(true);
+    Check($"removed: customer / routes / connectors / flows / ship nodes / settings / partner groups / registry / logs {l_Before} -> {Count()}",
+        l_Removed.Contains("REMOVED") && Count() == "0/0/0/0/0/0/0/0/0", l_Removed);
+    Check("the history is kept, unlinked", Convert.ToInt32(Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND ProvisionedCustomerId IS NULL")) > 0);
+    Text("DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; SELECT 1;");
+}
+
 // ── Task 00011 [P6]: adopting a customer whose routes are LIVE but whose flows are missing (AMA1006 at the client):
 //    the new flow rows take the live route's status + schedule, the route itself is untouched (dev: ZZADOPTLIVE, removed afterwards) ──
 void AdoptLiveTests()
@@ -895,7 +959,7 @@ void AdoptLiveTests()
 
     void Remove() => Text(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
         DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
-        DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+        DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp; DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
         DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp;
         DELETE C FROM dbo.Connectors C WHERE C.Id IN (SELECT SourceConnectorId FROM dbo.Routes WHERE CustomerName = @erp UNION SELECT DestinationConnectorId FROM dbo.Routes WHERE CustomerName = @erp)
                                        AND C.Name LIKE 'ZZ Adopt Live%';
@@ -1010,7 +1074,7 @@ void CustomerPageTests()
 
     void Remove() => Text(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
         DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
-        DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+        DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp; DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
         DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
         DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
         DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
@@ -1041,6 +1105,31 @@ void CustomerPageTests()
     }
 
     Check("the test customer is removed again", Text("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp") == "0");
+
+    // [P7] every template: a customer made by the wizard, then the bare re-apply the customer page sends -> all No change
+    foreach (var l_Each in eSyncMate.Processor.Provisioning.TemplateLoader.Marketplaces().ToList())
+    {
+        Remove();
+        try
+        {
+            var l_Req = new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = l_Each.Key, ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Page " + l_Each.Key };
+            foreach (var f in l_Each.Fields)
+                l_Req.Values[f.Key] = f.Default ?? (f.Type == "url" ? "http://localhost:59999/" : f.Type == "number" ? "12345" : f.Type == "bool" ? "true"
+                                                   : f.Type == "select" ? f.Options.First() : "zz-fake-" + f.Key + "-0123456789");
+            if (l_Each.Warehouses != null)
+                for (int i = 0; i < Math.Max(1, l_Each.Warehouses.Min); i++) l_Req.Warehouses.Add(new() { WHSID = "L1" + i, Target = "ZZ-NODE-" + i });
+            var l_Made = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Apply(l_Req, 1);
+            if (!l_Made.Success) { Check($"{l_Each.Key}: test customer made", false, l_Made.Message); continue; }
+            var l_Plan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey)
+                .Plan(new() { TemplateKey = l_Each.Key, ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Page " + l_Each.Key });
+            Check($"{l_Each.Key}: bare re-apply of a wizard customer = all No change ({l_Plan.Summary})", l_Plan.CanApply && l_Plan.Items.All(i => i.Action == "No change"),
+                string.Join(" | ", l_Plan.Errors.Concat(l_Plan.Items.Where(i => i.Action != "No change").Select(i => $"{i.ItemKey} {i.Action} {i.Reason}"))));
+        }
+        finally
+        {
+            Remove();
+        }
+    }
 }
 
 // ── Task 00011 [P4-08]: the onboarding API end to end on dev (customer ZZAPIKNOT, developer ZZDEVAPI; removed afterwards).
@@ -1070,7 +1159,7 @@ async Task OnboardingApiTests()
             DELETE FROM dbo.Notifications WHERE RouteId IN (SELECT Id FROM dbo.Routes WHERE CustomerName = @erp);
             DELETE FROM dbo.FlowHistory WHERE FlowId IN (SELECT Id FROM dbo.Flows WHERE CustomerID = @erp);
             DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
-            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp; DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
             DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
             DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
             DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
@@ -1561,7 +1650,7 @@ void AdoptTests()
     {
         Text(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
             DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
-            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp; DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
             DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
             DELETE FROM dbo.Connectors WHERE Name LIKE 'ZZ Knot Test 01%' OR Name LIKE 'ZZ legacy%';
             DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
@@ -1717,7 +1806,7 @@ void ReApplyTests()
     {
         Exec(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
             DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
-            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp; DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
             DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
             DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
             DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
@@ -1908,7 +1997,7 @@ void ApplyTests()
             DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
             DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
             DELETE FROM dbo.Flows WHERE CustomerID = @erp;
-            DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp; DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
             DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
             DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp;
             DELETE FROM dbo.Routes WHERE CustomerName = @erp;
@@ -1937,6 +2026,22 @@ void ApplyTests()
             && Count("SELECT COUNT(*) FROM dbo.Connectors WHERE Name LIKE 'ZZ Knot Test 01 - %'", "ZZKNOT01") == 0
             && Count("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp", "ZZKNOT01") == 0);
         Check("... the run log keeps the failure", Count("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND Action = 'Apply' AND Result = 'Failed'", "ZZKNOT01") == 1);
+
+        // 1b. [P7] another onboarding action finishes between the plan and the lock: planned again under the lock, nothing written
+        void Exec(string sql)
+        {
+            using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+            using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+            l_Connection.Open();
+            l_Command.ExecuteNonQuery();
+        }
+        var l_Racing = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey);
+        l_Racing.BeforeReplan = () => Exec("INSERT INTO dbo.Connectors (Id, TypeId, Name, Data, CreatedDate, CreatedBy) SELECT MAX(Id) + 1, 1, 'ZZ Knot Test 01 - Get Order', '{}', GETDATE(), 1 FROM dbo.Connectors");
+        var l_Raced = l_Racing.Apply(Knot("ZZKNOT01"), 1);
+        Check("a row made between the plan and the lock: refused, plan again", !l_Raced.Success && l_Raced.Message.Contains("Make the plan again"), l_Raced.Message);
+        Check("... and nothing of the customer is written", Count("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp", "ZZKNOT01") == 0
+            && Count("SELECT COUNT(*) FROM dbo.Connectors WHERE Name LIKE 'ZZ Knot Test 01 - %'", "ZZKNOT01") == 1);
+        Exec("DELETE FROM dbo.Connectors WHERE Name = 'ZZ Knot Test 01 - Get Order'");
 
         // 2. apply for real
         var l_Applier = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey);

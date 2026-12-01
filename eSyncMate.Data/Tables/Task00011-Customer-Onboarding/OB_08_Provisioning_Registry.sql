@@ -12,6 +12,8 @@
      2. ProvisionedObjects    - one row per object the engine owns: item key from the template
                                 ("connector.mirakl", "route.getOrders", "flow.orders", "shipNode.L10", ...)
                                 -> table + id (or text key) of the real row, origin Created / Adopted, content hash.
+     1b. ProvisionedCustomers.FieldValues (Task 00011 [P7]) - the NON-secret values typed in the wizard (JSON), so a
+                                re-apply from the customer page can rebuild the rows without asking again. Never a secret.
      3. ProvisioningRuns      - one row per engine call (Plan, Apply, ReApply, Adopt, Check, TestRun, Activate,
                                 Deactivate) with result and summary. NEVER holds a secret: the engine writes plans
                                 with the secrets masked.
@@ -33,10 +35,12 @@ DECLARE @Apply BIT = 0;      -- 0 = dry run (default), 1 = apply
 DECLARE @HasCustomers BIT = CASE WHEN OBJECT_ID('dbo.ProvisionedCustomers') IS NOT NULL THEN 1 ELSE 0 END;
 DECLARE @HasObjects   BIT = CASE WHEN OBJECT_ID('dbo.ProvisionedObjects')   IS NOT NULL THEN 1 ELSE 0 END;
 DECLARE @HasRuns      BIT = CASE WHEN OBJECT_ID('dbo.ProvisioningRuns')     IS NOT NULL THEN 1 ELSE 0 END;
+DECLARE @HasValues    BIT = CASE WHEN COL_LENGTH('dbo.ProvisionedCustomers', 'FieldValues') IS NOT NULL THEN 1 ELSE 0 END;
 
 SELECT 'Plan' AS Step, 'Table ProvisionedCustomers' AS [Object], CASE WHEN @HasCustomers = 1 THEN 'already there' ELSE 'will be created' END AS [Plan]
 UNION ALL SELECT 'Plan', 'Table ProvisionedObjects', CASE WHEN @HasObjects = 1 THEN 'already there' ELSE 'will be created' END
-UNION ALL SELECT 'Plan', 'Table ProvisioningRuns',   CASE WHEN @HasRuns = 1 THEN 'already there' ELSE 'will be created' END;
+UNION ALL SELECT 'Plan', 'Table ProvisioningRuns',   CASE WHEN @HasRuns = 1 THEN 'already there' ELSE 'will be created' END
+UNION ALL SELECT 'Plan', 'Column ProvisionedCustomers.FieldValues', CASE WHEN @HasValues = 1 THEN 'already there' ELSE 'will be added' END;
 
 IF @Apply = 0
 BEGIN
@@ -58,6 +62,7 @@ IF @HasCustomers = 0
         Mode             VARCHAR(20)    NOT NULL,                   -- Provisioned | Adopted
         Prefix           NVARCHAR(100)  NULL,                       -- {{prefix}} used for the names
         MarketplaceLabel NVARCHAR(100)  NULL,                       -- {{marketplaceLabel}} used for the names
+        FieldValues      NVARCHAR(MAX)  NULL,                       -- non-secret field values (JSON); never a secret
         CreatedDate      DATETIME       NOT NULL CONSTRAINT DF_ProvisionedCustomers_CreatedDate DEFAULT (GETDATE()),
         CreatedBy        INT            NOT NULL,
         ModifiedDate     DATETIME       NULL,
@@ -65,6 +70,10 @@ IF @HasCustomers = 0
         CONSTRAINT UQ_ProvisionedCustomers_ERPCustomerID UNIQUE (ERPCustomerID),
         CONSTRAINT CK_ProvisionedCustomers_Mode CHECK (Mode IN (''Provisioned'', ''Adopted''))
     );';
+
+-- a registry made before [P7]: add the column
+IF @HasCustomers = 1 AND @HasValues = 0
+    EXEC sys.sp_executesql N'ALTER TABLE dbo.ProvisionedCustomers ADD FieldValues NVARCHAR(MAX) NULL;';
 
 IF @HasObjects = 0
     EXEC sys.sp_executesql N'

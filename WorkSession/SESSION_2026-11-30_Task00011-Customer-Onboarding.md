@@ -414,3 +414,13 @@ Analyse the lead's two documents and produce one final development plan for revi
   adopt-created flow rows of live routes In-Active (Flows screen save would switch live routes off) - fixed; FOR JSON read in
   ~2000-char rows in the rehearsal snapshot - fixed (WKE1000 checked against the saved prefix after its rollback).
 - **Left for the user**: the client part (runbook), MOR4778 plan at the client, the lead's decision on retiring extra routes.
+
+### Step 39: Stage 8 - P7 documentation, rollback of new customers, hardening (2026-12-01)
+- **Files changed**: `Provisioning_Guide.md`, `Runbook_Onboard_New_Customer.md`, `OB_11_Provisioned_Customer_Remove.sql` (new);
+  `OB_08_Provisioning_Registry.sql` + Verify (FieldValues column - applied on dev), `OB_10` (AmazonWarehouseMap); Registry /
+  Models / Planner / Applier (FieldValues, re-plan under the lock, re-apply message); controller (FieldValues in the header);
+  UI customer page (Change keys / values) + help card + texts; Tests (RemoveProvisioned, race test, every-template bare re-apply,
+  demo url, WalmartShipNodes clean-up); `ShopifyScripts/README.md` (replaced note); task README.
+- **Issues found + fixed**: re-apply of wizard customers (Amazon / Macy's / Target) broken; plan-before-lock race; no way to change
+  a key without the Setup > Connectors screen; misleading re-apply message; leftover test row. All tests pass; dev clean.
+- **Open**: SP_OrdersData old branches after one stable release at the client; all client work (releases, adoption) is the user's.

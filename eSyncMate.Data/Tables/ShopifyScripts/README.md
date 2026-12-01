@@ -1,5 +1,12 @@
 # Task 00006 - Shopify: deployment scripts
 
+> **Replaced for new customers (Task 00011, 2026-12-01):** a new Shopify customer is set up from the `shopify` template in
+> Setup > Onboarding (runbook: `../Task00011-Customer-Onboarding/Runbook_Onboard_New_Customer.md`). The customer rows these
+> scripts make (customer, partner groups, ship nodes, connectors, routes, flows: 02, 03, 04, 05, 07, 10-15, 17-19) come from
+> the template; WKE1000 is taken under it by adopt (Stage 7). The shared objects (route / connector types 01, SP branches 06 /
+> 08 / 13, map 11, settings 09, cleanup 16) are already at the client. Keep the scripts as the history of WKE1000; do not run
+> them for a new customer.
+
 Run the scripts **in number order**, one flow step at a time. Every script can be run **as often as needed**:
 what is missing is inserted, what exists is updated with the script's values -
 

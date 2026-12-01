@@ -701,3 +701,31 @@ Found by the rehearsal and fixed:
 4. New script **OB_10_Adopt_Revert.sql** (rollback of one adopt; dry run default; refuses when a route the adopt made was
    switched on or a connector it made is used elsewhere); tested in `AdoptLive` and on all 11 customers.
 5. The adopt result message no longer says "Routes and flows are In-Active" (adopt: existing rows recorded unchanged).
+
+## Stage 8 - P7 hardening and handover (2026-12-01)
+
+Documents: **`Provisioning_Guide.md`** (parts, template format and allowed values, validator rules, releasing a template
+version, engine rules, adopt workflow, scripts, test commands) and **`Runbook_Onboard_New_Customer.md`** (SPARS and
+marketplace prerequisites, wizard, checks, test runs in a safe order, activation, rollback, later changes). The Shopify
+setup scripts are marked as replaced for new customers (`ShopifyScripts/README.md`).
+
+New / fixed while writing them:
+1. **OB_11_Provisioned_Customer_Remove.sql** - rollback of a NEW customer that never went live (dry run default; deletes
+   everything onboarding created incl. test-run logs / feed batches; refuses with active routes / flows, orders, or a connector
+   used by another customer; adopted customers go to OB_10). Test `RemoveProvisioned`. OB_10 / OB_11 also clean
+   `AmazonWarehouseMap` when the table exists.
+2. **Re-apply from the customer page failed for wizard customers of Amazon, Macy's and Target** ("is required" + Updates): the
+   non-secret wizard values were not kept. Now in `ProvisionedCustomers.FieldValues` (OB_08: new column, added on an existing
+   registry; Verify checks it) and used by a re-apply that does not give them. Test: every template, wizard customer -> bare
+   re-apply = all No change (8 / 8).
+3. **Plan made before the lock**: another onboarding action finishing in between could have been missed. The applier now plans
+   again under the lock and writes nothing if anything differs ("make the plan again"). Test with a row made between plan and lock.
+4. **Change keys / values** on the customer page (a re-apply with only the typed values; empty key = keep): browser-checked on the
+   safe demo - new key -> plan 4 Update "new value for headerAuthorization" -> applied, 4 connectors hold it encrypted, URLs
+   still localhost -> original key put back the same way; no key in any run log. Help guide has the card.
+5. Re-apply message no longer says "Routes and flows are In-Active" (re-apply keeps status, schedule and jobs).
+6. Safe demo: the marketplace url is localhost from the start (stored with the values, so a key change keeps it there).
+7. Test clean-ups also delete WalmartShipNodes rows (one ZZ row was left on dev by an earlier run; removed).
+
+Still open by the plan: remove the old SP_OrdersData customer branches and the fallback setting **after one stable release**
+at the client (not before).

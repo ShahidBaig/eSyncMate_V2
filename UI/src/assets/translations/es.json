@@ -578,6 +578,11 @@
     "extraHint": "Filas del cliente que la plantilla no tiene (no se tocan):",
     "existingRow": "Fila existente",
     "differs": "difiere de la plantilla",
-    "adoptReviewed": "He revisado el plan (las filas encontradas quedan como están, lo que falta se crea Inactivo)"
+    "adoptReviewed": "He revisado el plan (las filas encontradas quedan como están, lo que falta se crea Inactivo)",
+    "changeValues": "Cambiar claves / valores",
+    "changeValuesHint": "Nuevas claves o valores del marketplace: muestra antes el plan, después aplica",
+    "changeValuesIntro": "Deje una clave vacía para conservar la guardada. No se escribe nada antes de aplicar el plan.",
+    "keepStored": "(vacío = conservar el valor guardado)",
+    "planChanges": "Ver el plan"
   }
 }

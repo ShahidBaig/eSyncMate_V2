@@ -9,6 +9,9 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatExpansionModule } from '@angular/material/expansion';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { NgToastService } from 'ng-angular-popup';
@@ -27,7 +30,7 @@ import { OnboardingHelpDialogComponent } from '../onboarding-help-dialog/onboard
   styleUrls: ['./onboarding-customer.component.scss'],
   standalone: true,
   imports: [CommonModule, DatePipe, FormsModule, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, MatTooltipModule,
-            MatProgressBarModule, MatCheckboxModule, MatExpansionModule, MatDialogModule, TranslateModule],
+            MatProgressBarModule, MatCheckboxModule, MatExpansionModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, TranslateModule],
 })
 export class OnboardingCustomerComponent implements OnInit {
   erp = '';
@@ -43,6 +46,12 @@ export class OnboardingCustomerComponent implements OnInit {
   lastCheckPassed = false;
   reapplyPlan: any = null;
   forceOffer: { flowKey: string | null; message: string } | null = null;   // activation refused for a failed check
+
+  // Task 00011 [P7]: change keys / values = a re-apply with the values typed here (blank secret = keep the stored one)
+  fields: any[] = [];
+  valuesOpen = false;
+  values: { [key: string]: string } = {};
+  shown: { [key: string]: boolean } = {};
   restoreChanged = false;
 
   readonly objectColumns = ['objectType', 'name', 'status', 'origin', 'version', 'row'];
@@ -67,9 +76,34 @@ export class OnboardingCustomerComponent implements OnInit {
         if (!this.header) { this.error(null, `${this.erp} is not under onboarding.`); return; }
         this.lastCheckPassed = (this.runs.find(r => r.Action === 'Check' && r.Result !== 'Running')?.Result) === 'Success';
         this.build();
+        if (this.fields.length === 0) this.loadFields();
       },
       error: (err) => { this.loading = false; this.error(err, 'The customer could not be loaded.'); },
     });
+  }
+
+  private loadFields(): void {
+    this.onboarding.templates().subscribe({
+      next: (res) => { this.fields = ((res?.data || []).find((t: any) => t.key === this.header?.TemplateKey)?.fields) || []; },
+      error: () => (this.fields = []),
+    });
+  }
+
+  // the panel: secrets empty (blank keeps them), other values as stored
+  openValues(): void {
+    let stored: { [key: string]: string } = {};
+    try { stored = JSON.parse(this.header?.FieldValues || '{}'); } catch { stored = {}; }
+    this.values = {};
+    this.fields.forEach(f => (this.values[f.key] = f.type === 'secret' ? '' : (stored[f.key] ?? f.default ?? '')));
+    this.shown = {};
+    this.reapplyPlan = null;
+    this.valuesOpen = true;
+  }
+
+  closeValues(): void {
+    this.valuesOpen = false;
+    this.values = {};
+    this.shown = {};
   }
 
   // flows with their routes (registry objects: Flow, FlowDetail -> Route)
@@ -135,7 +169,7 @@ export class OnboardingCustomerComponent implements OnInit {
   private reapplyRequest() {
     return {
       templateKey: this.header?.TemplateKey, erpCustomerId: this.erp, marketplaceLabel: this.header?.MarketplaceLabel || '',
-      values: {}, warehouses: [], optionalRoutes: [],   // the API keeps the customer's own warehouses and optional routes
+      values: this.givenValues(), warehouses: [], optionalRoutes: [],   // the API keeps the customer's own warehouses and optional routes
       restoreChangedOutside: this.restoreChanged,
     };
   }
@@ -153,12 +187,20 @@ export class OnboardingCustomerComponent implements OnInit {
     if (!this.reapplyPlan?.canApply) return;
     this.busy = 'reapply';
     this.onboarding.reapply(this.reapplyRequest() as any).subscribe({
-      next: (res) => { this.busy = ''; this.reapplyPlan = null; res?.code === 200 ? this.ok(res.message) : this.warn(res?.message); this.load(); },
+      next: (res) => { this.busy = ''; this.reapplyPlan = null; this.closeValues(); res?.code === 200 ? this.ok(res.message) : this.warn(res?.message); this.load(); },
       error: (err) => { this.busy = ''; this.error(err, 'The re-apply failed.'); },
     });
   }
 
   // only a Create / Update changes anything; changed-outside fields on a No change row are just shown
+  // only what was typed in the panel; a blank secret is not sent (the stored one stays)
+  private givenValues(): { [key: string]: string } {
+    if (!this.valuesOpen) return {};
+    const given: { [key: string]: string } = {};
+    Object.keys(this.values).forEach(k => { if ((this.values[k] || '').trim()) given[k] = this.values[k].trim(); });
+    return given;
+  }
+
   get reapplyHasWork(): boolean {
     return (this.reapplyPlan?.items || []).some((i: any) => i.action === 'Create' || i.action === 'Update');
   }

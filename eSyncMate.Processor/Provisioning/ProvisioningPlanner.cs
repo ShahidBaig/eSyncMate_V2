@@ -113,6 +113,10 @@ namespace eSyncMate.Processor.Provisioning
             foreach (TemplateField l_Field in l_Template.Fields)
             {
                 request.Values.TryGetValue(l_Field.Key, out string? l_Given);
+                // Task 00011 [P7]: a re-apply that does not give a non-secret field takes the value typed in the wizard
+                if (string.IsNullOrWhiteSpace(l_Given) && l_Field.Type != TemplateField.TypeSecret && l_Registered != null
+                    && l_Registered.FieldValues.TryGetValue(l_Field.Key, out string? l_Stored))
+                    l_Given = l_Stored;
                 string l_Value = string.IsNullOrWhiteSpace(l_Given) ? (l_Field.Default ?? string.Empty) : l_Given.Trim();
 
                 // Task 00011 [P4-04]: re-apply of a customer under onboarding - a secret left blank keeps the stored value
@@ -133,6 +137,8 @@ namespace eSyncMate.Processor.Provisioning
                 l_Values[l_Field.Key] = l_Value;
                 if (l_Field.Type == TemplateField.TypeSecret && l_Value.Length > 0)
                     l_Secrets[l_Value] = l_Field.Key;
+                else if (l_Field.Type != TemplateField.TypeSecret)
+                    l_Plan.FieldValues[l_Field.Key] = l_Value;
             }
 
             // ---------------------------------------------------------------- platform connectors (SPARS, database)

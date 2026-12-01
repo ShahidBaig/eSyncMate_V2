@@ -20,6 +20,9 @@ namespace eSyncMate.Processor.Provisioning
         public string Mode { get; set; } = ModeProvisioned;
         public string? Prefix { get; set; }
         public string? MarketplaceLabel { get; set; }
+
+        /// <summary>Task 00011 [P7]: the non-secret field values typed in the wizard (key -> value); never a secret.</summary>
+        public Dictionary<string, string> FieldValues { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>An object the engine owns (table ProvisionedObjects): template item key -> real row.</summary>
@@ -68,7 +71,7 @@ namespace eSyncMate.Processor.Provisioning
 
         public ProvisionedCustomer? GetCustomer(string erpCustomerId, SqlConnection? connection = null, SqlTransaction? transaction = null)
         {
-            DataTable l_Table = Read(@"SELECT Id, ERPCustomerID, CustomerId, TemplateKey, TemplateVersion, Mode, Prefix, MarketplaceLabel
+            DataTable l_Table = Read(@"SELECT Id, ERPCustomerID, CustomerId, TemplateKey, TemplateVersion, Mode, Prefix, MarketplaceLabel, FieldValues
                                        FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp", connection, transaction, ("@erp", erpCustomerId));
 
             if (l_Table.Rows.Count == 0)
@@ -85,7 +88,10 @@ namespace eSyncMate.Processor.Provisioning
                 TemplateVersion = Convert.ToString(r["TemplateVersion"])!,
                 Mode = Convert.ToString(r["Mode"])!,
                 Prefix = r["Prefix"] as string,
-                MarketplaceLabel = r["MarketplaceLabel"] as string
+                MarketplaceLabel = r["MarketplaceLabel"] as string,
+                FieldValues = r["FieldValues"] is string l_Json && l_Json.Length > 0
+                    ? new Dictionary<string, string>(Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, string>>(l_Json) ?? new(), StringComparer.OrdinalIgnoreCase)
+                    : new(StringComparer.OrdinalIgnoreCase)
             };
         }
 
@@ -136,11 +142,11 @@ namespace eSyncMate.Processor.Provisioning
             using SqlCommand l_Command = new SqlCommand(@"
                 UPDATE dbo.ProvisionedCustomers
                    SET CustomerId = @cid, TemplateKey = @key, TemplateVersion = @ver, Mode = @mode, Prefix = @prefix, MarketplaceLabel = @label,
-                       ModifiedDate = GETDATE(), ModifiedBy = @user
+                       FieldValues = @values, ModifiedDate = GETDATE(), ModifiedBy = @user
                  WHERE ERPCustomerID = @erp;
                 IF @@ROWCOUNT = 0
-                    INSERT INTO dbo.ProvisionedCustomers (ERPCustomerID, CustomerId, TemplateKey, TemplateVersion, Mode, Prefix, MarketplaceLabel, CreatedBy)
-                    VALUES (@erp, @cid, @key, @ver, @mode, @prefix, @label, @user);
+                    INSERT INTO dbo.ProvisionedCustomers (ERPCustomerID, CustomerId, TemplateKey, TemplateVersion, Mode, Prefix, MarketplaceLabel, FieldValues, CreatedBy)
+                    VALUES (@erp, @cid, @key, @ver, @mode, @prefix, @label, @values, @user);
                 SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp;", connection, transaction);
 
             l_Command.Parameters.AddWithValue("@erp", customer.ERPCustomerID);
@@ -151,6 +157,7 @@ namespace eSyncMate.Processor.Provisioning
             l_Command.Parameters.AddWithValue("@prefix", (object?)customer.Prefix ?? DBNull.Value);
             l_Command.Parameters.AddWithValue("@label", (object?)customer.MarketplaceLabel ?? DBNull.Value);
             l_Command.Parameters.AddWithValue("@user", userNo);
+            l_Command.Parameters.AddWithValue("@values", customer.FieldValues.Count == 0 ? DBNull.Value : Newtonsoft.Json.JsonConvert.SerializeObject(customer.FieldValues));
 
             customer.Id = Convert.ToInt32(l_Command.ExecuteScalar());
             return customer.Id;

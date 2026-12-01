@@ -20,6 +20,7 @@
         <div class="actions">
           <button mat-flat-button class="btn-main" (click)="check()" [disabled]="!!busy"><mat-icon>network_check</mat-icon>{{ 'onboarding.checkConnections' | translate }}</button>
           <button mat-stroked-button (click)="planReapply()" [disabled]="!!busy" [matTooltip]="'onboarding.reapplyHint' | translate"><mat-icon>sync</mat-icon>{{ 'onboarding.reapply' | translate }}</button>
+          <button mat-stroked-button (click)="openValues()" [disabled]="!!busy || fields.length === 0" [matTooltip]="'onboarding.changeValuesHint' | translate"><mat-icon>vpn_key</mat-icon>{{ 'onboarding.changeValues' | translate }}</button>
           <button mat-icon-button (click)="load()" [disabled]="!!busy" [matTooltip]="'onboarding.refresh' | translate"><mat-icon>refresh</mat-icon></button>
         </div>
       </div>
@@ -29,6 +30,32 @@
         <div class="check" *ngFor="let c of checks" [class.ok]="c.ok">
           <mat-icon>{{ c.ok ? 'check_circle' : 'cancel' }}</mat-icon>
           <span class="kind">{{ c.kind }}</span><span class="detail">{{ c.detail }}</span>
+        </div>
+      </div>
+
+      <!-- change keys / values (Task 00011 [P7]) -->
+      <div class="values" *ngIf="valuesOpen">
+        <div class="values-head"><strong>{{ 'onboarding.changeValues' | translate }}</strong><span class="reason">{{ 'onboarding.changeValuesIntro' | translate }}</span></div>
+        <div class="values-grid">
+          <ng-container *ngFor="let f of fields; trackBy: trackByKey">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" *ngIf="f.type !== 'select' && f.type !== 'bool'">
+              <mat-label>{{ f.label }}</mat-label>
+              <input matInput [(ngModel)]="values[f.key]" [type]="f.type === 'secret' && !shown[f.key] ? 'password' : 'text'" autocomplete="off"
+                     [placeholder]="f.type === 'secret' ? ('onboarding.keepStored' | translate) : ''">
+              <button mat-icon-button matSuffix *ngIf="f.type === 'secret'" (click)="shown[f.key] = !shown[f.key]" type="button"><mat-icon>{{ shown[f.key] ? 'visibility_off' : 'visibility' }}</mat-icon></button>
+              <mat-hint *ngIf="f.help">{{ f.help }}</mat-hint>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" *ngIf="f.type === 'select' || f.type === 'bool'">
+              <mat-label>{{ f.label }}</mat-label>
+              <mat-select [(ngModel)]="values[f.key]">
+                <mat-option *ngFor="let o of (f.type === 'bool' ? ['true', 'false'] : f.options)" [value]="o">{{ o }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </ng-container>
+        </div>
+        <div class="buttons">
+          <button mat-button (click)="closeValues(); reapplyPlan = null">{{ 'onboarding.cancel' | translate }}</button>
+          <button mat-flat-button class="btn-main" (click)="planReapply()" [disabled]="!!busy">{{ 'onboarding.planChanges' | translate }}</button>
         </div>
       </div>
 
@@ -46,7 +73,7 @@
           <span class="reason" *ngIf="i.changedOutside?.length"> · {{ 'onboarding.changedOutside' | translate }}: {{ i.changedOutside.join(', ') }}</span>
         </div>
         <div class="buttons">
-          <button mat-button (click)="reapplyPlan = null">{{ 'onboarding.cancel' | translate }}</button>
+          <button mat-button (click)="reapplyPlan = null; closeValues()">{{ 'onboarding.cancel' | translate }}</button>
           <button mat-flat-button class="btn-main" (click)="applyReapply()" [disabled]="!reapplyPlan.canApply || !!busy || !reapplyHasWork">{{ 'onboarding.applyReapply' | translate }}</button>
         </div>
       </div>

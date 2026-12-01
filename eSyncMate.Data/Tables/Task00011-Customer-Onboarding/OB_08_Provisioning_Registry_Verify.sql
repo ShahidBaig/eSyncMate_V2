@@ -12,6 +12,9 @@ SELECT 'Table ' + T.Name + ' exists', CASE WHEN OBJECT_ID('dbo.' + T.Name) IS NO
 FROM (VALUES ('ProvisionedCustomers'), ('ProvisionedObjects'), ('ProvisioningRuns')) T(Name);
 
 INSERT INTO @Check ([Check], Result, Detail)
+SELECT 'Column ProvisionedCustomers.FieldValues', CASE WHEN COL_LENGTH('dbo.ProvisionedCustomers', 'FieldValues') IS NOT NULL THEN 'OK' ELSE 'MISSING' END, '';
+
+INSERT INTO @Check ([Check], Result, Detail)
 SELECT 'Constraint ' + C.Name, CASE WHEN OBJECT_ID('dbo.' + C.Name) IS NOT NULL THEN 'OK' ELSE 'MISSING' END, ''
 FROM (VALUES ('UQ_ProvisionedCustomers_ERPCustomerID'), ('CK_ProvisionedCustomers_Mode'), ('UQ_ProvisionedObjects_Item'),
              ('FK_ProvisionedObjects_Customer'), ('CK_ProvisionedObjects_Origin'), ('FK_ProvisioningRuns_Customer'),

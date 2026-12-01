@@ -38,6 +38,9 @@ namespace eSyncMate.Processor.Provisioning
         /// <summary>Tests only: called after each item is written; throwing here proves the rollback.</summary>
         public Action<ProvisioningPlanItem>? AfterItem { get; set; }
 
+        /// <summary>Tests only: runs after the lock is taken, before the plan is made again (to simulate a concurrent change).</summary>
+        public Action? BeforeReplan { get; set; }
+
         public ProvisioningApplier(string connectionString, string encryptionKey, string? templateFolder = null)
         {
             _connectionString = connectionString;
@@ -100,6 +103,13 @@ namespace eSyncMate.Processor.Provisioning
                 Exec(l_Connection, l_Transaction, @"DECLARE @r INT; EXEC @r = sys.sp_getapplock @Resource = @lock, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 60000;
                                                     IF @r < 0 THROW 51600, 'Another onboarding apply is running; try again in a minute.', 1;", ("@lock", LockName));
 
+                // Task 00011 [P7]: the plan was made before the lock - another apply may have finished in between. Plan again
+                // under the lock; anything different (actions, rows, content) and nothing is written.
+                BeforeReplan?.Invoke();
+                ProvisioningPlan l_Again = new ProvisioningPlanner(_connectionString, _encryptionKey, _templateFolder).Plan(request, action == "Adopt");
+                if (Fingerprint(l_Again) != Fingerprint(l_Plan))
+                    throw new InvalidOperationException("The database changed since the plan (another onboarding action finished meanwhile). Make the plan again.");
+
                 Dictionary<string, int> l_Ids = new(StringComparer.OrdinalIgnoreCase);
                 Dictionary<string, int> l_Parties = new()
                 {
@@ -128,6 +138,7 @@ namespace eSyncMate.Processor.Provisioning
                         l_ProvisionedId = l_Registry.SaveCustomer(new ProvisionedCustomer
                         {
                             ERPCustomerID = l_Plan.ERPCustomerID, CustomerId = l_Id, TemplateKey = l_Plan.TemplateKey, TemplateVersion = l_Plan.TemplateVersion,
+                            FieldValues = l_Plan.FieldValues,   // Task 00011 [P7]: non-secret values only (secrets stay in the connectors)
                             Mode = l_Existing?.Mode ?? (action == "Adopt" ? ProvisionedCustomer.ModeAdopted : ProvisionedCustomer.ModeProvisioned), Prefix = request.Prefix ?? request.MarketplaceLabel, MarketplaceLabel = request.MarketplaceLabel
                         }, userNo, l_Connection, l_Transaction);
                     }
@@ -151,7 +162,9 @@ namespace eSyncMate.Processor.Provisioning
                 l_Result.Success = true;
                 l_Result.Message = l_Plan.Adopt
                     ? $"Adopted: {l_Plan.Summary}. Existing rows are recorded unchanged; new routes are In-Active, new flow rows of existing routes take their status and schedule."
-                    : $"Applied: {l_Plan.Summary}. Routes and flows are In-Active; activate them from the flows when the checks pass.";
+                    : l_Existing != null
+                        ? $"Re-applied: {l_Plan.Summary}. Routes keep their status, schedule and jobs; new routes are In-Active."
+                        : $"Applied: {l_Plan.Summary}. Routes and flows are In-Active; activate them from the flows when the checks pass.";
                 l_Registry.FinishRun(l_Result.RunId, ProvisioningRegistry.RunSuccess, l_Result.Message, l_PlanJson, null, l_ProvisionedId);
             }
             catch (Exception ex)
@@ -165,6 +178,9 @@ namespace eSyncMate.Processor.Provisioning
 
             return l_Result;
         }
+
+        private static string Fingerprint(ProvisioningPlan plan) =>
+            plan.CanApply + "|" + string.Join(";", plan.Items.Select(i => $"{i.ItemKey}:{i.Action}:{i.ExistingId}:{i.ContentHash}"));
 
         // ---------------------------------------------------------------- create
 

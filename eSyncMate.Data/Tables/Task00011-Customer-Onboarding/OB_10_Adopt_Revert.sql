@@ -93,6 +93,10 @@ DELETE FROM dbo.PartnerGroups       WHERE Id IN (SELECT ObjectId FROM @Created W
 DELETE FROM dbo.TargetPlusShipNodes WHERE ID IN (SELECT ObjectId FROM @Created WHERE ObjectTable = 'TargetPlusShipNodes');
 DELETE FROM dbo.WalmartShipNodes    WHERE ID IN (SELECT ObjectId FROM @Created WHERE ObjectTable = 'WalmartShipNodes');
 DELETE FROM dbo.CustomerSettings    WHERE Id IN (SELECT ObjectId FROM @Created WHERE ObjectTable = 'CustomerSettings');
+-- AmazonWarehouseMap is not on every database (no template uses it yet): only when it exists
+IF OBJECT_ID('dbo.AmazonWarehouseMap') IS NOT NULL
+    EXEC sys.sp_executesql N'DELETE FROM dbo.AmazonWarehouseMap WHERE ID IN (SELECT ObjectId FROM dbo.ProvisionedObjects
+                                 WHERE ProvisionedCustomerId = @pc AND Origin = ''Created'' AND ObjectTable = ''AmazonWarehouseMap'')', N'@pc INT', @pc = @pc;
 
 -- the registry entry; the history stays (unlinked)
 DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;

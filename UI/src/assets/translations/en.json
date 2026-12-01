@@ -607,6 +607,11 @@
     "extraHint": "Rows of the customer the template does not have (left alone):",
     "existingRow": "Existing row",
     "differs": "differs from the template",
-    "adoptReviewed": "I reviewed the plan (matched rows stay as they are, missing ones are created In-Active)"
+    "adoptReviewed": "I reviewed the plan (matched rows stay as they are, missing ones are created In-Active)",
+    "changeValues": "Change keys / values",
+    "changeValuesHint": "New marketplace keys or values: shows the plan first, then applies",
+    "changeValuesIntro": "Leave a key empty to keep the stored one. Nothing is written before you apply the plan.",
+    "keepStored": "(empty = keep the stored value)",
+    "planChanges": "Show the plan"
   }
 }
