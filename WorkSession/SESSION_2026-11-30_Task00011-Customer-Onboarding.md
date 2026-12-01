@@ -443,3 +443,19 @@ Analyse the lead's two documents and produce one final development plan for revi
 - Adopt plan: Cancel button (closePlan: plan, tick, table cleared; also on template / label change). A plan only reads - one
   "Plan" line in the History; checked: KNO8068 still not registered after two screen plans.
 - Browser: candidates 1-10 of 11, plan 1-10 / 11-20 of 50, Cancel closes, customer objects 1-10 of 36, history paged. Demo removed.
+
+### Step 42: test customer ZZTEST01 onboarded on dev, all the way, in the browser (recorded) (2026-12-01)
+- User: add one test customer on dev through onboarding "in all way", show it in the browser, make a video.
+- New runner command `safe-point <ERP>` (ZZ customers only): every REST connector of the customer -> http://localhost:59999/.
+- Wizard (Michaels): ZZTEST01 / "ZZ Test Michaels", fake keys, Base URL localhost, L10 -> ZZ-TEST-L10 -> plan -> 35 Create.
+  Right after: safe-point (7 REST connectors incl. the SPARS copies -> localhost). Customer page: checks 0/3 (refused at
+  localhost, dev SQL password); test run Fetch Full Inventory -> bell "Test run completed"; Activate Order Processing refused ->
+  Activate anyway -> routes 148 / 152 Active, Hangfire recurring jobs */5 -> scheduled run at 16:30 logged the errors (nothing
+  outside reached) -> Deactivate all -> 0 recurring jobs; Change keys: rotated headerApiKey -> plan 1 Update (Upload Inventory)
+  -> applied, encrypted; Re-apply -> 0 Create, 0 Update, 35 No change. No key in any run log. GIF: ZZTEST01-onboarding.gif
+  (browser Downloads, 50 frames).
+- ZZTEST01 STAYS on dev (In-Active, connectors at localhost). Remove with OB_11 when no longer wanted.
+- Found and fixed: Michaels had two key fields with the same label (Upload Inventory vs Orders / ASN) and Shopify two "Base URL"
+  fields (baseUrl2 = Cancel Order only): labels + help, templates 1.0.1 (text only; ZZTEST01 re-apply to 1.0.1 = all No change);
+  validator refuses duplicate labels (test); extractor numbers the label of a numbered field; wizard help texts no longer cover
+  the next field (subscriptSizing dynamic); list paginator hidden when the list is empty. Golden compare unchanged.

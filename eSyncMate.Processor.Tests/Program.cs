@@ -169,6 +169,40 @@ if (args.Length > 1 && args[0].Equals("adopt-rehearsal", StringComparison.Ordina
     return l_Failures == 0 ? 0 : 1;
 }
 
+// Task 00011: "safe-point <ERP>" = every REST connector the onboarding registry holds for this DEV customer points at
+// http://localhost:59999/ (nothing listens there): checks, test runs and activated routes can never reach SPARS or a marketplace
+// (dev holds copies of production keys). Only customers whose ERP id starts with ZZ.
+if (args.Length > 1 && args[0].Equals("safe-point", StringComparison.OrdinalIgnoreCase))
+{
+    string l_Erp = args[1].Trim().ToUpperInvariant();
+    if (!l_Erp.StartsWith("ZZ")) { Console.WriteLine("REFUSED: safe-point is for ZZ test customers only."); return 2; }
+    using var l_Cs = new System.Data.SqlClient.SqlConnection(Golden.DevConnection());
+    l_Cs.Open();
+    var l_Ids = new List<int>();
+    using (var l_List = new System.Data.SqlClient.SqlCommand(@"SELECT O.ObjectId FROM dbo.ProvisionedObjects O JOIN dbo.ProvisionedCustomers P ON P.Id = O.ProvisionedCustomerId
+                                                              WHERE P.ERPCustomerID = @erp AND O.ObjectTable = 'Connectors'", l_Cs))
+    {
+        l_List.Parameters.AddWithValue("@erp", l_Erp);
+        using var l_Reader = l_List.ExecuteReader();
+        while (l_Reader.Read()) l_Ids.Add(l_Reader.GetInt32(0));
+    }
+    int l_Pointed = 0;
+    foreach (int l_Id in l_Ids)
+    {
+        string l_Stored = Convert.ToString(new System.Data.SqlClient.SqlCommand($"SELECT Data FROM dbo.Connectors WHERE Id = {l_Id}", l_Cs).ExecuteScalar()) ?? "";
+        var l_Data = Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(l_Stored, CommonUtils.EncryptionKey) ?? "{}");
+        if ((string?)l_Data["ConnectivityType"] != "Rest") continue;
+        l_Data["BaseUrl"] = "http://localhost:59999/";
+        using var l_Write = new System.Data.SqlClient.SqlCommand("UPDATE dbo.Connectors SET Data = @d WHERE Id = @id", l_Cs);
+        l_Write.Parameters.AddWithValue("@d", eSyncMate.Processor.Helpers.EncryptionHelper.EncryptConnectorData(l_Data.ToString(Newtonsoft.Json.Formatting.None), CommonUtils.EncryptionKey));
+        l_Write.Parameters.AddWithValue("@id", l_Id);
+        l_Write.ExecuteNonQuery();
+        l_Pointed++;
+    }
+    Console.WriteLine($"SAFE: {l_Pointed} of {l_Ids.Count} connectors of {l_Erp} are REST and now point at http://localhost:59999/");
+    return 0;
+}
+
 // Task 00011 [P6]: "reapply-plan <ERP> <template> <label>" = what a re-apply of a customer under onboarding would do (read only)
 if (args.Length > 3 && args[0].Equals("reapply-plan", StringComparison.OrdinalIgnoreCase))
 {
@@ -2517,6 +2551,8 @@ void TemplateTests()
         l_Bad.Flows.Single(f => f.Id == "inv").Routes.Add("ghost");
         l_Bad.Flows.Single(f => f.Id == "ord").Routes.Remove("shared");
         l_Bad.Fields.Add(new eSyncMate.Processor.Provisioning.TemplateField { Key = "token", Type = "secret", Default = "abc" });
+        l_Bad.Fields.Add(new eSyncMate.Processor.Provisioning.TemplateField { Key = "tokenA", Label = "Same Label", Type = "secret" });
+        l_Bad.Fields.Add(new eSyncMate.Processor.Provisioning.TemplateField { Key = "tokenB", Label = "same label", Type = "secret" });
         l_Bad.Routes.Add(new eSyncMate.Processor.Provisioning.TemplateRoute { Id = "getOrders", Name = "x", RouteType = "KnotGetOrders", PartnerGroup = "customer-SPARS", Module = "orders",
             Source = l_Template.Routes[0].Source, Destination = l_Template.Routes[0].Destination, Schedule = new eSyncMate.Processor.Provisioning.TemplateSchedule { Frequency = "Daily" } });
         l_Bad.Routes.Single(r => r.Name == "x").Map = new eSyncMate.Processor.Provisioning.TemplateMap { Name = "No Such Map" };
@@ -2531,6 +2567,7 @@ void TemplateTests()
         Check("a flow with an unknown route is refused", l_All2.Contains("route \"ghost\" is not a route"));
         Check("a route in no flow is refused", l_All2.Contains("route \"shared\" is in no flow"));
         Check("a secret field with a default is refused", l_All2.Contains("a secret must not have a default"));
+        Check("two fields with the same label are refused", l_All2.Contains("have the same label"));
         Check("a duplicate route id is refused", l_All2.Contains("route id \"getOrders\" is used twice"));
         Check("a map missing in the database is refused", l_All2.Contains("map \"No Such Map\" is not in table Maps"));
 

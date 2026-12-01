@@ -57,7 +57,7 @@
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns" class="clickable" (click)="openCustomer(row)"></tr>
       </table>
-      <mat-paginator #custPager [pageSize]="10" [pageSizeOptions]="[5, 10, 25, 100]" showFirstLastButtons></mat-paginator>
+      <mat-paginator #custPager [hidden]="customers.length === 0" [pageSize]="10" [pageSizeOptions]="[5, 10, 25, 100]" showFirstLastButtons></mat-paginator>
 
       <div class="empty" *ngIf="!isLoading && customers.length === 0">
         <mat-icon>inbox</mat-icon><span>{{ 'onboarding.noCustomers' | translate }}</span>

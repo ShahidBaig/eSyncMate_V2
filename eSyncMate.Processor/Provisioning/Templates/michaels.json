@@ -1,6 +1,6 @@
 {
   "key": "michaels",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "marketplaceCode": "MICHAELS",
   "displayName": "Michaels (Mirakl)",
   "description": "Task 00011 [P3]: built from MIC1300MP - routes, schedules, Active/In-Active and flows from the client export of 2026-11-30, connector structure from the dev draft; SPARS side from erp-common. In-Active routes at MIC1300MP are optional.",
@@ -10,10 +10,11 @@
   "fields": [
     {
       "key": "headerApiKey",
-      "label": "Header Api-Key (Michaels)",
+      "label": "Api-Key for Upload Inventory (Michaels)",
       "type": "secret",
       "required": true,
-      "options": []
+      "options": [],
+      "help": "Used by the \"Upload Inventory\" connector only."
     },
     {
       "key": "baseUrl",
@@ -25,10 +26,11 @@
     },
     {
       "key": "headerApiKey2",
-      "label": "Header Api-Key (Michaels)",
+      "label": "Api-Key for Orders and ASN (Michaels)",
       "type": "secret",
       "required": true,
-      "options": []
+      "options": [],
+      "help": "Used by the \"Get Order\" and \"Create ASN\" connectors (may be the same key as for Upload Inventory)."
     }
   ],
   "warehouses": {

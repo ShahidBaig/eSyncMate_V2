@@ -127,7 +127,9 @@ namespace eSyncMate.Processor.Provisioning
                 for (int i = 2; l_Template.Fields.Any(f => f.Key.Equals(l_Key, StringComparison.OrdinalIgnoreCase)) || TemplateValidator.BuiltInPlaceholders.Contains(l_Key, StringComparer.OrdinalIgnoreCase); i++)
                     l_Key = CamelCase(baseName) + i;
 
-                l_Template.Fields.Add(new TemplateField { Key = l_Key, Label = label, Type = type, Required = true, Default = keepDefault ? value : null });
+                // Task 00011: a second value of the same kind gets a numbered label too (the reviewer names it; the validator refuses duplicates)
+                string l_Number = l_Key.Substring(CamelCase(baseName).Length);
+                l_Template.Fields.Add(new TemplateField { Key = l_Key, Label = l_Number.Length > 0 ? $"{label} {l_Number}" : label, Type = type, Required = true, Default = keepDefault ? value : null });
                 l_FieldByValue[type + "|" + value] = l_Key;
                 return l_Key;
             }

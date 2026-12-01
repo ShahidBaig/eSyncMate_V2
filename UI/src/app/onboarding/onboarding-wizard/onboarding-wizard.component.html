@@ -25,23 +25,23 @@
       <mat-step [stepControl]="customerForm" [editable]="!created">
         <ng-template matStepLabel>{{ 'onboarding.stepCustomer' | translate }}</ng-template>
         <form [formGroup]="customerForm" class="form-grid">
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ 'onboarding.erpCustomerId' | translate }}</mat-label>
             <input matInput formControlName="erpCustomerId" (input)="upperCaseId()" maxlength="20" autocomplete="off" />
             <mat-hint>{{ 'onboarding.erpCustomerIdHint' | translate }}</mat-hint>
             <mat-error *ngIf="customerForm.controls['erpCustomerId'].hasError('pattern')">{{ 'onboarding.erpCustomerIdHint' | translate }}</mat-error>
           </mat-form-field>
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ 'onboarding.marketplaceLabel' | translate }}</mat-label>
             <input matInput formControlName="marketplaceLabel" maxlength="60" autocomplete="off" />
             <mat-hint>{{ 'onboarding.marketplaceLabelHint' | translate }}</mat-hint>
           </mat-form-field>
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ 'onboarding.customerName' | translate }}</mat-label>
             <input matInput formControlName="customerName" autocomplete="off" />
             <mat-hint>{{ 'onboarding.optionalErpId' | translate }}</mat-hint>
           </mat-form-field>
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ 'onboarding.marketplaceText' | translate }}</mat-label>
             <input matInput formControlName="marketplaceText" autocomplete="off" />
             <mat-hint>{{ 'onboarding.optionalTemplateName' | translate }}</mat-hint>
@@ -58,13 +58,13 @@
           <ng-container *ngFor="let f of template?.fields || []; trackBy: trackByKey">
             <mat-checkbox *ngIf="f.type === 'bool'" [formControlName]="f.key">{{ f.label }}</mat-checkbox>
 
-            <mat-form-field *ngIf="f.type === 'select'" appearance="outline">
+            <mat-form-field *ngIf="f.type === 'select'" appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ f.label }}</mat-label>
               <mat-select [formControlName]="f.key"><mat-option *ngFor="let o of f.options" [value]="o">{{ o }}</mat-option></mat-select>
               <mat-hint *ngIf="f.help">{{ f.help }}</mat-hint>
             </mat-form-field>
 
-            <mat-form-field *ngIf="f.type !== 'bool' && f.type !== 'select'" appearance="outline" [class.wide]="f.type === 'url' || f.type === 'secret'">
+            <mat-form-field *ngIf="f.type !== 'bool' && f.type !== 'select'" appearance="outline" subscriptSizing="dynamic" [class.wide]="f.type === 'url' || f.type === 'secret'">
               <mat-label>{{ f.label }}</mat-label>
               <input matInput [formControlName]="f.key" autocomplete="off" spellcheck="false"
                      [type]="f.type === 'secret' && !shown[f.key] ? 'password' : 'text'" />
@@ -86,11 +86,11 @@
         <ng-container *ngIf="template?.warehouses; else noWarehouses">
           <p class="step-hint">{{ 'onboarding.hintWarehouses' | translate }} ({{ template.warehouses.table }}, {{ 'onboarding.minimum' | translate }} {{ template.warehouses.min }})</p>
           <div class="warehouse-row" *ngFor="let w of warehouses; let i = index; trackBy: trackByIndex">
-            <mat-form-field appearance="outline">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ 'onboarding.whsid' | translate }}</mat-label>
               <input matInput [(ngModel)]="w.whsid" [ngModelOptions]="{ standalone: true }" maxlength="10" autocomplete="off" />
             </mat-form-field>
-            <mat-form-field appearance="outline" class="wide">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
               <mat-label>{{ template.warehouses.targetLabel }}</mat-label>
               <input matInput [(ngModel)]="w.target" [ngModelOptions]="{ standalone: true }" autocomplete="off" />
             </mat-form-field>

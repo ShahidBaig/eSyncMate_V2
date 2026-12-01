@@ -38,6 +38,10 @@ namespace eSyncMate.Processor.Provisioning
             foreach (var l_Duplicate in template.Fields.GroupBy(f => f.Key, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
                 Problem($"field \"{l_Duplicate.Key}\" is defined {l_Duplicate.Count()} times");
 
+            // Task 00011: the wizard shows the labels - two fields with one label cannot be told apart
+            foreach (var l_Same in template.Fields.Where(f => !string.IsNullOrWhiteSpace(f.Label)).GroupBy(f => f.Label.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+                Problem($"fields {string.Join(", ", l_Same.Select(f => "\"" + f.Key + "\""))} have the same label \"{l_Same.Key}\"; say what each one is for");
+
             foreach (TemplateField l_Field in template.Fields)
             {
                 if (string.IsNullOrWhiteSpace(l_Field.Key) || !Regex.IsMatch(l_Field.Key, "^[A-Za-z][A-Za-z0-9_]*$")) Problem($"field key \"{l_Field.Key}\" must start with a letter and hold letters, digits and _ only");
