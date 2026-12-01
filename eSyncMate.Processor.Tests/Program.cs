@@ -922,7 +922,9 @@ void ReleaseFolderTests()
     Check("ClientRelease folder exists (python tools/build_release.py)", Directory.Exists(l_Release));
     if (!Directory.Exists(l_Release)) return;
 
-    string Sha(string file) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant();
+    // line endings normalised like tools/build_release.py (git may check the files out with CRLF or LF)
+    string Sha(string file) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.Latin1.GetBytes(System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(file)).Replace("\r\n", "\n")))).ToLowerInvariant();
 
     var l_Rows = File.ReadAllLines(Path.Combine(l_Release, "MANIFEST.md"))
         .Select(l => System.Text.RegularExpressions.Regex.Match(l, @"^\| (.+?) \| (.+?) \| `([0-9a-f]{64})` \|$")).Where(m => m.Success).ToList();
