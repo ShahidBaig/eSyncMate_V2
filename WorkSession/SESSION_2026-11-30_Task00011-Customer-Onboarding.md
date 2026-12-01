@@ -502,3 +502,12 @@ Analyse the lead's two documents and produce one final development plan for revi
      knew; new customers "follow their marketplace" (verify the same).
   3. OB_08 from scratch tested in a throw-away database (created, verified ALL OK, dropped); plan wording on a fresh database.
 - Full suite (4 batches) ALL PASSED; golden NO DIFFERENCES; dev clean (only ZZTEST01 and its feed tables).
+
+### Step 47: pre-flight run AT THE CLIENT by the user (read only) (2026-12-01)
+- OB_00_PreFlight_Check on the client database ESYNCMATE: Verdict **ALL OK** - SQL Server 14.0.3540.1 (2017), compatibility 140,
+  full backup 2026-12-01 04:55, all 22 base tables, all 54 route types / 9 connector types / 9 maps / 10 procedures the templates
+  use, all 13 customers with routes known to OB_01.
+- Open: user to run the 2-line check (Marketplaces table / Customers.MarketplaceCode column) - a pasted "SELECT * FROM Marketplaces"
+  showed OB_01's 8 rows but the pasted Customers had no MarketplaceCode column; expected at the client: no / no.
+- The user pasted SELECT * FROM Customers with live Target OAuth secrets / tokens: told to treat them as exposed and rotate.
+- No merge, no release yet (user decides).
