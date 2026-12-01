@@ -424,3 +424,13 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Issues found + fixed**: re-apply of wizard customers (Amazon / Macy's / Target) broken; plan-before-lock race; no way to change
   a key without the Setup > Connectors screen; misleading re-apply message; leftover test row. All tests pass; dev clean.
 - **Open**: SP_OrdersData old branches after one stable release at the client; all client work (releases, adoption) is the user's.
+
+### Step 40: full check after the API restart (2026-12-01)
+- Memory: build servers shut down; the user closed Docker and the BizMate ng serve (available RAM 2.2 -> 5.9 GB).
+- Build: DB, RouteWorker, Processor, Tests succeeded; UI type check clean.
+- Tests: all 25 groups in 4 batches - ALL PASSED; golden compare normal + legacy - NO DIFFERENCES.
+- Dev verify scripts: OB_01..OB_06 no problem rows; OB_08, OB_09 ALL OK.
+- Browser (API restarted): list, wizard end to end (ZZWIZ01, fake key, localhost URL -> 36 Create; key encrypted + correct,
+  registry values without the key, 8 routes In-Active without job), customer page, adopt view (11 candidates), help guide.
+- OB_11 run as at the client on ZZWIZ01: dry run, then REMOVED, 0 rows left. Demo removed; dev clean (0 ZZ rows, registry
+  empty, 0 recurring jobs). Nothing uncommitted except the dev connection settings.
