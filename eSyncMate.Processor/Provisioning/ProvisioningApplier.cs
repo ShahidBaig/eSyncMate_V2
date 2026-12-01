@@ -45,6 +45,24 @@ namespace eSyncMate.Processor.Provisioning
             _templateFolder = templateFolder;
         }
 
+        /// <summary>
+        /// Task 00011 [P4-04]: re-apply a customer under onboarding (e.g. after a new template version). Secrets left blank
+        /// keep their stored values; Status, schedule, dates and JobID of routes and flows are never changed.
+        /// </summary>
+        public ProvisioningApplyResult ReApply(ProvisioningRequest request, int userNo)
+        {
+            ProvisioningRegistry l_Registry = new(_connectionString);
+            if (l_Registry.GetCustomer((request.ERPCustomerID ?? string.Empty).Trim()) == null)
+            {
+                int l_Run = l_Registry.StartRun((request.ERPCustomerID ?? string.Empty).Trim(), "ReApply", request.TemplateKey, null, userNo);
+                string l_Message = $"{request.ERPCustomerID} is not under onboarding; use Apply for a new customer or Adopt for an existing one.";
+                l_Registry.FinishRun(l_Run, ProvisioningRegistry.RunFailed, l_Message);
+                return new ProvisioningApplyResult { RunId = l_Run, Message = l_Message };
+            }
+
+            return Apply(request, userNo, "ReApply");
+        }
+
         public ProvisioningApplyResult Apply(ProvisioningRequest request, int userNo, string action = "Apply")
         {
             ProvisioningRegistry l_Registry = new(_connectionString);
@@ -153,6 +171,8 @@ namespace eSyncMate.Processor.Provisioning
                         ("@src", ids["customer"]), ("@dst", (int)p["DestinationPartyId"]!), ("@desc", S(p, "Description")), ("@user", userNo));
 
                 case "Connector":
+                    if (ProvisioningPlanner.HasKeepMarker(p))
+                        throw new InvalidOperationException($"{item.Name}: a new connector needs its secrets.");
                     return Insert(c, t, "Connectors", @"INSERT INTO dbo.Connectors (Id, TypeId, Name, Data, CreatedDate, CreatedBy)
                                                           VALUES (@id, @type, @name, @data, GETDATE(), @user)",
                         ("@type", (int)p["TypeId"]!), ("@name", S(p, "Name")), ("@data", EncryptionHelper.EncryptConnectorData(p["Data"]!.ToString(Formatting.None), _encryptionKey)), ("@user", userNo));
@@ -211,9 +231,19 @@ namespace eSyncMate.Processor.Provisioning
                     break;
 
                 case "Connector":
-                    // a blank secret in the new data keeps the stored value (MergeConnectorData), so a re-apply needs no secrets
+                    // a secret the re-apply did not give (keep marker) takes the stored value - also inside Headers / Parmeters,
+                    // matched by name; then MergeConnectorData keeps stored properties the template does not set
                     string l_Stored = Convert.ToString(Scalar<object>(c, t, "SELECT Data FROM dbo.Connectors WHERE Id = @id", ("@id", l_Id))) ?? string.Empty;
-                    string l_Merged = EncryptionHelper.MergeConnectorData(p["Data"]!.ToString(Formatting.None), l_Stored, _encryptionKey);
+                    JObject l_StoredData = JObject.Parse(EncryptionHelper.DecryptConnectorData(l_Stored, _encryptionKey) is { Length: > 0 } s ? s : "{}");
+                    JObject l_Incoming = (JObject)p["Data"]!.DeepClone();
+                    foreach (JValue l_Keep in l_Incoming.Descendants().OfType<JValue>().Where(v => ProvisioningPlanner.IsKeepMarker(v.Value as string)).ToList())
+                    {
+                        string? l_Old = (string?)ProvisioningPlanner.StoredAt(l_StoredData, l_Keep);
+                        if (string.IsNullOrEmpty(l_Old))
+                            throw new InvalidOperationException($"{item.Name}: a secret was left blank but the connector has no stored value at {l_Keep.Path}.");
+                        l_Keep.Value = l_Old;
+                    }
+                    string l_Merged = EncryptionHelper.MergeConnectorData(l_Incoming.ToString(Formatting.None), l_Stored, _encryptionKey);
                     Exec(c, t, "UPDATE dbo.Connectors SET TypeId = @type, Name = @name, Data = @data, ModifiedDate = GETDATE(), ModifiedBy = @user WHERE Id = @id",
                         ("@id", l_Id), ("@type", (int)p["TypeId"]!), ("@name", S(p, "Name")), ("@data", EncryptionHelper.EncryptConnectorData(l_Merged, _encryptionKey)), ("@user", userNo));
                     break;

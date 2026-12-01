@@ -83,10 +83,35 @@ namespace eSyncMate.Processor.Provisioning
             foreach (string l_Unknown in request.Values.Keys.Where(k => !l_Template.Fields.Any(f => f.Key.Equals(k, StringComparison.OrdinalIgnoreCase))))
                 l_Plan.Errors.Add($"Value \"{l_Unknown}\" is not a field of template {l_Template.Key}.");
 
+            // ---------------------------------------------------------------- registry
+            ProvisioningRegistry l_Registry = new(_connectionString);
+            ProvisionedCustomer? l_Registered = l_Registry.IsInstalled() ? l_Registry.GetCustomer(l_Erp, l_Connection) : null;
+            Dictionary<string, ProvisionedObject> l_Owned = l_Registered == null ? new() : l_Registry.GetObjects(l_Registered.Id, l_Connection).ToDictionary(o => o.ItemKey, StringComparer.OrdinalIgnoreCase);
+
+            if (!l_Registry.IsInstalled())
+                l_Plan.Errors.Add("The provisioning registry is not on this database (run OB_08_Provisioning_Registry.sql).");
+
+            if (l_Registered != null)
+            {
+                l_Plan.Registered = l_Registered.Mode;
+                if (!l_Registered.TemplateKey.Equals(l_Template.Key, StringComparison.OrdinalIgnoreCase))
+                    l_Plan.Errors.Add($"{l_Erp} is under template \"{l_Registered.TemplateKey}\", not \"{l_Template.Key}\".");
+            }
+
             foreach (TemplateField l_Field in l_Template.Fields)
             {
                 request.Values.TryGetValue(l_Field.Key, out string? l_Given);
                 string l_Value = string.IsNullOrWhiteSpace(l_Given) ? (l_Field.Default ?? string.Empty) : l_Given.Trim();
+
+                // Task 00011 [P4-04]: re-apply of a customer under onboarding - a secret left blank keeps the stored value
+                if (l_Value.Length == 0 && l_Field.Type == TemplateField.TypeSecret && l_Registered != null)
+                {
+                    l_Value = KeepMarker(l_Field.Key);
+                    l_Values[l_Field.Key] = l_Value;
+                    l_Secrets[l_Value] = l_Field.Key;
+                    continue;
+                }
+
                 string? l_Problem = CheckField(l_Field, l_Value);
 
                 if (l_Problem != null)
@@ -161,21 +186,6 @@ namespace eSyncMate.Processor.Provisioning
                     else if (!string.IsNullOrEmpty(l_Template.Warehouses.Pattern) && !Regex.IsMatch(l_Warehouse.Target, l_Template.Warehouses.Pattern))
                         l_Plan.Errors.Add($"Warehouse {l_Warehouse.WHSID}: \"{l_Warehouse.Target}\" does not look like a {l_Template.Warehouses.TargetLabel}.");
                 }
-            }
-
-            // ---------------------------------------------------------------- registry
-            ProvisioningRegistry l_Registry = new(_connectionString);
-            ProvisionedCustomer? l_Registered = l_Registry.IsInstalled() ? l_Registry.GetCustomer(l_Erp, l_Connection) : null;
-            Dictionary<string, ProvisionedObject> l_Owned = l_Registered == null ? new() : l_Registry.GetObjects(l_Registered.Id, l_Connection).ToDictionary(o => o.ItemKey, StringComparer.OrdinalIgnoreCase);
-
-            if (!l_Registry.IsInstalled())
-                l_Plan.Errors.Add("The provisioning registry is not on this database (run OB_08_Provisioning_Registry.sql).");
-
-            if (l_Registered != null)
-            {
-                l_Plan.Registered = l_Registered.Mode;
-                if (!l_Registered.TemplateKey.Equals(l_Template.Key, StringComparison.OrdinalIgnoreCase))
-                    l_Plan.Errors.Add($"{l_Erp} is under template \"{l_Registered.TemplateKey}\", not \"{l_Template.Key}\".");
             }
 
             DateTime l_Start = (request.StartDate ?? DateTime.Today).Date;
@@ -357,6 +367,25 @@ namespace eSyncMate.Processor.Provisioning
 
             ResolveActions(l_Plan, l_Owned, l_Db);
 
+            // look at the values, not the JSON text (the marker's control character is escaped in JSON)
+            foreach (ProvisioningPlanItem l_Item in l_Plan.Items.Where(i => HasKeepMarker(i.Payload)))
+            {
+                if (l_Item.Action == ProvisioningPlan.Create)
+                    l_Plan.Errors.Add($"{l_Item.Name}: is new, so its secret(s) must be given ({string.Join(", ", KeptFields(l_Item.Payload))}).");
+            }
+
+            foreach (ProvisioningPlanItem l_Item in l_Plan.Items.Where(i => i.ObjectType == "Connector" && i.Action == ProvisioningPlan.NoChange && i.ExistingId != null))
+            {
+                JObject? l_Stored = StoredData(l_Db, l_Item.ExistingId!.Value);
+                // a copy: paths must start at the connector data, not at the payload ("Data.ConsumerSecret" is not in the stored data)
+                List<string> l_Changed = l_Stored == null ? new() : ChangedSecrets((JObject)l_Item.Payload["Data"]!.DeepClone(), l_Stored, l_Secrets);
+                if (l_Changed.Count > 0)
+                {
+                    l_Item.Action = ProvisioningPlan.Update;
+                    l_Item.Reason = $"new value for {string.Join(", ", l_Changed)}";
+                }
+            }
+
             string l_Json = JsonConvert.SerializeObject(l_Plan);
             foreach (string l_Secret in l_Secrets.Keys.Where(s => s.Length >= 4))
                 if (l_Json.Contains(l_Secret, StringComparison.Ordinal))
@@ -413,6 +442,60 @@ namespace eSyncMate.Processor.Provisioning
                     l_Item.Action = ProvisioningPlan.Create;
                 }
             }
+        }
+
+        // ---------------------------------------------------------------- re-apply: keep stored secrets
+
+        /// <summary>Stands for "keep the stored value of this secret" in a payload; replaced by the applier, never stored.</summary>
+        public const string KeepPrefix = "\u0001KEEP:";
+
+        public static string KeepMarker(string field) => KeepPrefix + field + "\u0001";
+
+        public static bool IsKeepMarker(string? value) => value != null && value.StartsWith(KeepPrefix, StringComparison.Ordinal);
+
+        public static bool HasKeepMarker(JToken token) => token is JContainer l_Container
+            ? l_Container.DescendantsAndSelf().OfType<JValue>().Any(v => IsKeepMarker(v.Value as string))
+            : token is JValue l_Value && IsKeepMarker(l_Value.Value as string);
+
+        private static IEnumerable<string> KeptFields(JObject payload) =>
+            payload.Descendants().OfType<JValue>().Where(v => IsKeepMarker(v.Value as string)).Select(v => ((string)v.Value!).Substring(KeepPrefix.Length).TrimEnd('\u0001')).Distinct();
+
+        private JObject? StoredData(Db db, int connectorId)
+        {
+            string? l_Data = db.String("SELECT Data FROM dbo.Connectors WHERE Id = CAST(@v AS INT)", connectorId.ToString());
+            try { return l_Data == null ? null : JObject.Parse(EncryptionHelper.DecryptConnectorData(l_Data, _encryptionKey) ?? "{}"); }
+            catch (Exception ex) when (ex is JsonException || ex is System.Security.Cryptography.CryptographicException || ex is FormatException) { return null; }
+        }
+
+        /// <summary>Secret values given in the request that differ from what the connector holds (names only, never values).</summary>
+        private static List<string> ChangedSecrets(JObject data, JObject stored, Dictionary<string, string> secrets)
+        {
+            List<string> l_Changed = new();
+            foreach (JValue l_Value in data.Descendants().OfType<JValue>().Where(v => v.Value is string s && secrets.ContainsKey(s) && !IsKeepMarker(s)))
+            {
+                JToken? l_Old = StoredAt(stored, l_Value);
+                if (!string.Equals((string?)l_Old, (string)l_Value.Value!, StringComparison.Ordinal))
+                    l_Changed.Add(secrets[(string)l_Value.Value!]);
+            }
+            return l_Changed.Distinct().ToList();
+        }
+
+        /// <summary>
+        /// The stored value at the same place: by path, but inside Headers / Parmeters the pair is matched by its Name
+        /// (the order of the pairs may differ).
+        /// </summary>
+        public static JToken? StoredAt(JObject stored, JValue value)
+        {
+            if (value.Parent is JProperty l_Property && l_Property.Parent is JObject l_Pair && l_Pair.Parent is JArray l_Array
+                && l_Array.Parent is JProperty l_ArrayProperty && l_ArrayProperty.Parent == value.Root)
+            {
+                string? l_Name = (string?)l_Pair.GetValue("Name", StringComparison.OrdinalIgnoreCase);
+                JArray? l_StoredArray = stored.GetValue(l_ArrayProperty.Name, StringComparison.OrdinalIgnoreCase) as JArray;
+                JObject? l_StoredPair = l_StoredArray?.OfType<JObject>().FirstOrDefault(o => string.Equals((string?)o.GetValue("Name", StringComparison.OrdinalIgnoreCase), l_Name, StringComparison.OrdinalIgnoreCase));
+                return l_StoredPair?.GetValue(l_Property.Name, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return stored.SelectToken(value.Path);
         }
 
         // ---------------------------------------------------------------- helpers

@@ -413,3 +413,28 @@ a failure after 12 objects leaves nothing; a new Knot customer = 36 objects, 8 r
 again = 36 No change; apply again writes nothing; two applies at the same time both succeed with different ids; the existing
 KNO8068 is refused as Conflict. Test runner: `-- only Apply` runs one test group (the full run is heavy on memory).
 
+## Stage 5 - P4-04 re-apply (2026-12-01)
+
+`ProvisioningApplier.ReApply(request, userNo)`: for a customer under onboarding only (else refused and logged).
+
+- A secret field left blank keeps the stored value: the planner puts a keep marker in the payload (masked like the secret, so
+  the hash does not change); the applier replaces it with the stored value at the same place - inside Headers / Parmeters the
+  pair is matched by Name. A NEW connector (added by a newer template version) must get its secrets: refused otherwise.
+- A secret that IS given and differs from the stored one makes that connector an Update ("new value for <field>"), although
+  the hash leaves secrets out.
+- Never changed on Update: route Status, schedule, dates, JobID; flow row Status and schedule; flow Status.
+- Registry: customer and changed objects get the new template version.
+
+Tested on dev with a real upgrade (ZZKNOT01, removed afterwards): 1.0.0 applied; route activated by hand (Active, JobID,
+every 7) like the Flows screen does; version 1.1.0 (other connector URL, route group and schedule) planned and applied WITHOUT
+the secret: exactly 3 Updates (connector, route, flow row), the key kept, URL and group new, Status / JobID / every 7 / flow
+Active unchanged, registry 1.1.0, plan again all No change; a new key B -> the 4 connectors holding it Update, key B stored;
+version 1.2.0 adding a connector -> refused without the secret, with it only 3 Creates; another template / a customer not under
+onboarding refused; a new customer still must give its secrets. 23 tests.
+
+Found by these tests and fixed: the secret comparison used the JSON path from the payload ("Data.ConsumerSecret") instead
+of the connector data, so every SPARS / database connector looked changed; the keep-marker search looked at JSON text, where
+its control character is escaped, so a new connector without its secret was not refused.
+
+Test runner: `-- demo create` / `-- demo remove` make / remove ZZKNOT01 to look at in the browser.
+

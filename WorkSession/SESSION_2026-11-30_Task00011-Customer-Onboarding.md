@@ -317,5 +317,13 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Issue**: the first full background run was stopped by Claude Code (computer low on memory) before the apply tests; nothing
   was left on dev. Re-run with `-- only Apply`: 18 PASS; golden unchanged; dev has no ZZ test rows, registry empty.
 
+### Step 28: Stage 5 - P4-04 re-apply (2026-12-01)
+- **Files**: `ProvisioningPlanner.cs` (keep markers, changed-secret detection, registry before fields), `ProvisioningApplier.cs`
+  (ReApply, keep markers filled from stored data), tests (23) + `demo create|remove` command.
+- **Bugs found by the tests**: path "Data." in the secret comparison; keep-marker search on escaped JSON text. Fixed.
+- **Result**: ReApply 23 PASS; Registry / Planner / Apply re-run PASS; golden unchanged.
+- **Browser**: demo customer ZZKNOT01 created on dev (customer 15, routes 146-153), API started on :5000; the UI asks for a
+  login - waiting for the user to log in.
+
 ## Summary
 (fill at the end)

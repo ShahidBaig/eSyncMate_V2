@@ -21,6 +21,38 @@ void Check(string name, bool ok, string detail = "")
         failures++;
 }
 
+// Task 00011 [P4-04]: "demo create" / "demo remove" = Knot test customer ZZKNOT01 on the dev database, to look at in the browser
+if (args.Length > 1 && args[0].Equals("demo", StringComparison.OrdinalIgnoreCase))
+{
+    string l_Dev = Golden.DevConnection();
+    if (args[1].Equals("create", StringComparison.OrdinalIgnoreCase))
+    {
+        var l_Demo = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_Dev, CommonUtils.EncryptionKey).Apply(new eSyncMate.Processor.Provisioning.ProvisioningRequest
+        {
+            TemplateKey = "knot", ERPCustomerID = "ZZKNOT01", MarketplaceLabel = "ZZ Knot Test 01",
+            Values = new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = "zz-demo-not-a-real-key-0000000000" },
+            Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } }
+        }, 1);
+        Console.WriteLine(l_Demo.Message);
+        foreach (var l_Object in l_Demo.Objects.Where(o => o.Key.StartsWith("route.") || o.Key == "customer")) Console.WriteLine($"  {l_Object.Key} = {l_Object.Value}");
+        return l_Demo.Success ? 0 : 1;
+    }
+    using var l_Connection = new System.Data.SqlClient.SqlConnection(l_Dev);
+    using var l_Command = new System.Data.SqlClient.SqlCommand(@"
+        DECLARE @erp VARCHAR(50) = 'ZZKNOT01'; DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+        DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
+        DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+        DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
+        DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
+        DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
+        DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+        DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;
+        SELECT (SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp) + (SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp);", l_Connection);
+    l_Connection.Open();
+    Console.WriteLine("ZZKNOT01 removed; rows left: " + l_Command.ExecuteScalar());
+    return 0;
+}
+
 // Task 00011 [P3-02]: "extract <ERPCustomerID> <templateKey> [outFile]" = draft a template from a customer on the dev database
 if (args.Length > 0 && args[0].Equals("extract", StringComparison.OrdinalIgnoreCase))
 {
@@ -67,6 +99,7 @@ if (RunGroup("MarketplaceTemplateTests")) MarketplaceTemplateTests();
 if (RunGroup("RegistryTests")) RegistryTests();
 if (RunGroup("PlannerTests")) PlannerTests();
 if (RunGroup("ApplyTests")) ApplyTests();
+if (RunGroup("ReApplyTests")) ReApplyTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -622,6 +655,168 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P4-04]: re-apply after a template upgrade (dev database: test customer ZZKNOT01, removed afterwards) ──
+void ReApplyTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P4-04] Re-apply ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    const string l_KeyA = "zz-test-mirakl-key-AAAA-0123456789", l_KeyB = "zz-test-mirakl-key-BBBB-9876543210";
+    const string l_Erp = "ZZKNOT01";
+    string l_Shipped = Path.Combine(AppContext.BaseDirectory, "Provisioning", "Templates");
+    List<string> l_Folders = new();
+
+    eSyncMate.Processor.Provisioning.ProvisioningRequest Knot(string? key) => new()
+    {
+        TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Knot Test 01",
+        Values = key == null ? new(StringComparer.OrdinalIgnoreCase) : new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = key },
+        Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } }
+    };
+
+    // a copy of the shipped templates with knot.json changed by the given action
+    string Version(string version, Action<Newtonsoft.Json.Linq.JObject> change)
+    {
+        string l_Folder = Path.Combine(Path.GetTempPath(), "esm-reapply-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(l_Folder);
+        foreach (string l_File in Directory.GetFiles(l_Shipped, "*.json")) File.Copy(l_File, Path.Combine(l_Folder, Path.GetFileName(l_File)));
+        var l_Knot = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(l_Folder, "knot.json")));
+        l_Knot["version"] = version;
+        change(l_Knot);
+        File.WriteAllText(Path.Combine(l_Folder, "knot.json"), l_Knot.ToString());
+        l_Folders.Add(l_Folder);
+        return l_Folder;
+    }
+
+    string Text(string sql)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        l_Command.Parameters.AddWithValue("@erp", l_Erp);
+        l_Connection.Open();
+        return Convert.ToString(l_Command.ExecuteScalar()) ?? "";
+    }
+
+    void Exec(string sql) { Text(sql); }
+
+    void Remove()
+    {
+        Exec(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+            DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
+            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
+            DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
+            DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+            DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID IN (@erp, 'ZZKNOT09'); DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;");
+    }
+
+    string MiraklSecret(int connectorId)
+    {
+        string l_Data = Text("SELECT Data FROM dbo.Connectors WHERE Id = " + connectorId);
+        var l_Json = Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(l_Data, CommonUtils.EncryptionKey) ?? "{}");
+        var l_Header = (l_Json.GetValue("Headers", StringComparison.OrdinalIgnoreCase) as Newtonsoft.Json.Linq.JArray)?.OfType<Newtonsoft.Json.Linq.JObject>()
+            .FirstOrDefault(h => string.Equals((string?)h.GetValue("Name", StringComparison.OrdinalIgnoreCase), "Authorization", StringComparison.OrdinalIgnoreCase));
+        return (string?)l_Header?.GetValue("Value", StringComparison.OrdinalIgnoreCase) ?? "";
+    }
+
+    Remove();
+    try
+    {
+        // 1. version 1.0.0 (the shipped template)
+        var l_First = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Apply(Knot(l_KeyA), 1);
+        Check("1.0.0 applied", l_First.Success, l_First.Message);
+        if (!l_First.Success) return;
+
+        var l_KnotTemplate = eSyncMate.Processor.Provisioning.TemplateLoader.Get("knot")!;
+        var l_GetOrders = l_KnotTemplate.Routes.Single(r => r.RouteType == "KnotGetOrders");
+        int l_MiraklId = l_First.Objects["connector." + l_GetOrders.Source.Connector];
+        int l_RouteId = l_First.Objects["route." + l_GetOrders.Id];
+        string l_OldUrl = Text("SELECT Data FROM dbo.Connectors WHERE Id = " + l_MiraklId);
+        Check("... the Get Orders connector holds key A", MiraklSecret(l_MiraklId) == l_KeyA);
+
+        // 2. what the Flows screen does on activation: Active, a job, an own schedule
+        Exec($"UPDATE dbo.Routes SET Status = 'Active', JobID = 'ZZJOB', RepeatCount = 7 WHERE Id = {l_RouteId}");
+        Exec($"UPDATE dbo.FlowDetails SET Status = 'Active', RepeatCount = 7 WHERE RouteId = {l_RouteId}");
+        Exec($"UPDATE dbo.Flows SET Status = 'Active' WHERE Id = (SELECT FlowId FROM dbo.FlowDetails WHERE RouteId = {l_RouteId})");
+
+        // 3. version 1.1.0: other URL for the Mirakl connector, other group and schedule for Get Orders
+        string l_V11 = Version("1.1.0", k =>
+        {
+            var l_Connector = (Newtonsoft.Json.Linq.JObject)k["connectors"]!.First(c => (string?)c["id"] == l_GetOrders.Source.Connector);
+            l_Connector["data"]!["Url"] = "api/orders?zz=1";
+            var l_Route = (Newtonsoft.Json.Linq.JObject)k["routes"]!.First(r => (string?)r["id"] == l_GetOrders.Id);
+            l_Route["group"] = "Orders ZZ";
+            l_Route["schedule"] = new Newtonsoft.Json.Linq.JObject { ["frequency"] = "Minutely", ["repeat"] = 45 };
+        });
+
+        var l_Plan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).Plan(Knot(null));
+        Check($"plan 1.1.0 without the secret: allowed for a customer under onboarding ({l_Plan.Summary})", l_Plan.CanApply, string.Join(" | ", l_Plan.Errors));
+        Check("... Update for the connector, the route and its flow row; everything else No change",
+            l_Plan.Items.Where(i => i.Action == "Update").Select(i => i.ItemKey).OrderBy(x => x).SequenceEqual(new[] { "connector." + l_GetOrders.Source.Connector, "flowDetail." + l_GetOrders.Id, "route." + l_GetOrders.Id }.OrderBy(x => x))
+            && l_Plan.Items.Count(i => i.Action == "No change") == l_Plan.Items.Count - 3,
+            string.Join(", ", l_Plan.Items.Where(i => i.Action != "No change").Select(i => i.ItemKey + " " + i.Action)));
+        Check("... the plan shows the kept secret masked, never the key", !Newtonsoft.Json.JsonConvert.SerializeObject(l_Plan).Contains(l_KeyA)
+            && l_Plan.Items.Single(i => i.ItemKey == "connector." + l_GetOrders.Source.Connector).Display.ToString().Contains("{{secret:headerAuthorization}}"));
+
+        var l_ReApply = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).ReApply(Knot(null), 1);
+        Check("re-apply 1.1.0 without the secret succeeds", l_ReApply.Success, l_ReApply.Message);
+        Check("... the connector has the new URL", Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Text("SELECT Data FROM dbo.Connectors WHERE Id = " + l_MiraklId), CommonUtils.EncryptionKey)!)["Url"]!.ToString() == "api/orders?zz=1");
+        Check("... and still key A (the blank secret kept the stored value)", MiraklSecret(l_MiraklId) == l_KeyA);
+        Check("... the route has the new group", Text($"SELECT RouteGroup FROM dbo.Routes WHERE Id = {l_RouteId}") == "Orders ZZ");
+        Check("... but keeps Status Active, JobID ZZJOB and its own schedule (every 7)", Text($"SELECT CONCAT(Status, '|', JobID, '|', RepeatCount) FROM dbo.Routes WHERE Id = {l_RouteId}") == "Active|ZZJOB|7");
+        Check("... the flow row keeps Active and every 7, the flow stays Active", Text($"SELECT CONCAT(FD.Status, '|', FD.RepeatCount, '|', F.Status) FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE FD.RouteId = {l_RouteId}") == "Active|7|Active");
+        Check("... the registry records version 1.1.0", Text("SELECT TemplateVersion FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp") == "1.1.0"
+            && Text($"SELECT TemplateVersion FROM dbo.ProvisionedObjects WHERE ObjectTable = 'Routes' AND ObjectId = {l_RouteId}") == "1.1.0");
+        Check("... the run is logged as ReApply / Success", Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND Action = 'ReApply' AND Result = 'Success'") == "1");
+
+        var l_After = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).Plan(Knot(null));
+        Check($"plan 1.1.0 again: everything No change ({l_After.Summary})", l_After.Items.All(i => i.Action == "No change"));
+
+        // 4. a new key given on re-apply is seen and written
+        var l_NewKeyPlan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).Plan(Knot(l_KeyB));
+        var l_Changed = l_NewKeyPlan.Items.Where(i => i.Action == "Update").ToList();
+        Check("plan with key B: the connectors holding the key are Update (\"new value for headerAuthorization\")",
+            l_Changed.Count > 0 && l_Changed.All(i => i.ObjectType == "Connector" && (i.Reason ?? "").Contains("headerAuthorization")), string.Join(", ", l_NewKeyPlan.Items.Where(i => i.Action != "No change").Select(i => i.ItemKey + " " + i.Reason)));
+        var l_KeyBApply = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey, l_V11).ReApply(Knot(l_KeyB), 1);
+        Check("re-apply with key B: the connector holds key B", l_KeyBApply.Success && MiraklSecret(l_MiraklId) == l_KeyB, l_KeyBApply.Message);
+        Check("... route still Active / ZZJOB / every 7", Text($"SELECT CONCAT(Status, '|', JobID, '|', RepeatCount) FROM dbo.Routes WHERE Id = {l_RouteId}") == "Active|ZZJOB|7");
+
+        // 5. a version that adds a connector needs its secret
+        string l_V12 = Version("1.2.0", k =>
+        {
+            var l_Copy = (Newtonsoft.Json.Linq.JObject)k["connectors"]!.First(c => (string?)c["id"] == l_GetOrders.Source.Connector).DeepClone();
+            l_Copy["id"] = "zzExtra"; l_Copy["name"] = "{{marketplaceLabel}} - ZZ Extra";
+            ((Newtonsoft.Json.Linq.JArray)k["connectors"]!).Add(l_Copy);
+            var l_Route = (Newtonsoft.Json.Linq.JObject)k["routes"]!.First(r => (string?)r["id"] == l_GetOrders.Id).DeepClone();
+            l_Route["id"] = "zzExtraOrders"; l_Route["name"] = "{{marketplaceLabel}} - ZZ Extra Orders"; l_Route["source"]!["connector"] = "zzExtra";
+            ((Newtonsoft.Json.Linq.JArray)k["routes"]!).Add(l_Route);
+            ((Newtonsoft.Json.Linq.JArray)k["flows"]![0]!["routes"]!).Add("zzExtraOrders");
+        });
+        var l_NewConnectorPlan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V12).Plan(Knot(null));
+        Check("1.2.0 adds a connector: without the secret the plan is refused (\"is new, so its secret(s) must be given\")",
+            !l_NewConnectorPlan.CanApply && l_NewConnectorPlan.Errors.Any(e => e.Contains("ZZ Extra") && e.Contains("headerAuthorization")), string.Join(" | ", l_NewConnectorPlan.Errors));
+        var l_WithSecret = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey, l_V12).Plan(Knot(l_KeyB));
+        Check($"... with the secret: Create for the new connector, route and flow row only ({l_WithSecret.Summary})", l_WithSecret.CanApply
+            && l_WithSecret.Items.Where(i => i.Action == "Create").Select(i => i.ItemKey).OrderBy(x => x).SequenceEqual(new[] { "connector.zzExtra", "flowDetail.zzExtraOrders", "route.zzExtraOrders" }));
+
+        // 6. wrong template / customer not under onboarding
+        var l_Wrong = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey).Plan(new() { TemplateKey = "michaels", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Knot Test 01" });
+        Check("re-apply with another template is refused", l_Wrong.Errors.Any(e => e.Contains("is under template \"knot\"")));
+        var l_NotOnboarded = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).ReApply(new() { TemplateKey = "knot", ERPCustomerID = "ZZKNOT09", MarketplaceLabel = "x" }, 1);
+        Check("re-apply of a customer not under onboarding is refused", !l_NotOnboarded.Success && l_NotOnboarded.Message.Contains("not under onboarding"));
+        var l_NoSecretNew = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey).Plan(new() { TemplateKey = "knot", ERPCustomerID = "ZZKNOT09", MarketplaceLabel = "ZZ Knot Test 09", Warehouses = { new() { WHSID = "L10", Target = "x" } } });
+        Check("a NEW customer still has to give its secrets", l_NoSecretNew.Errors.Any(e => e.Contains("(headerAuthorization): is required")));
+    }
+    finally
+    {
+        Remove();
+        foreach (string l_Folder in l_Folders) { try { Directory.Delete(l_Folder, true); } catch (IOException) { } }
+    }
+
+    Check("the test customer is removed again", Text("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp") == "0" && Text("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp") == "0");
 }
 
 // ── Task 00011 [P4-03]: apply (dev database: creates Knot test customers ZZKNOT01..03 and removes them again) ──
