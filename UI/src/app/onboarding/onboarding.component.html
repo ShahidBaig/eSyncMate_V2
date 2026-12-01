@@ -1,4 +1,4 @@
-<h2 class="page-title"><mat-icon>person_add</mat-icon><span class="title-text">{{ 'nav.onboarding' | translate }}</span></h2>
+<h2 class="page-title"><mat-icon>person_add</mat-icon><span class="title-text">{{ 'nav.onboarding' | translate }}</span><button mat-icon-button class="help-btn" [matTooltip]="'onboarding.help' | translate" (click)="openHelp()"><mat-icon>help_outline</mat-icon></button></h2>
 
 <div class="mat-table-container onboarding">
 
@@ -12,6 +12,9 @@
         <div class="buttons">
           <button mat-flat-button class="btn-add" (click)="newCustomer()">
             <mat-icon>add</mat-icon><span>{{ 'onboarding.newCustomer' | translate }}</span>
+          </button>
+          <button mat-stroked-button class="btn-adopt" (click)="adoptCustomer()">
+            <mat-icon>how_to_reg</mat-icon><span>{{ 'onboarding.adoptExisting' | translate }}</span>
           </button>
           <button mat-icon-button (click)="load()" [matTooltip]="'onboarding.refresh' | translate"><mat-icon>refresh</mat-icon></button>
         </div>

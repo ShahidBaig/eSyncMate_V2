@@ -481,7 +481,7 @@
   "onboarding": {
     "intro": "Cree un cliente de un marketplace desde su plantilla, revise sus conexiones y actívelo. Solo desarrolladores.",
     "newCustomer": "Nuevo cliente",
-    "adopt": "Adoptar existente",
+    "adopt": "Adoptar",
     "adoptHint": "Poner un cliente existente bajo su plantilla (no se borra nada)",
     "refresh": "Actualizar",
     "customers": "Clientes en incorporación",
@@ -561,6 +561,23 @@
     "runsTitle": "Historial",
     "result": "Resultado",
     "summary": "Resumen",
-    "forceActivate": "Activar de todos modos (queda registrado)"
+    "forceActivate": "Activar de todos modos (queda registrado)",
+    "help": "Guía de ayuda",
+    "adoptExisting": "Adoptar cliente existente",
+    "adoptTitle": "Adoptar cliente existente",
+    "adoptIntro": "Pasar a la incorporación un cliente configurado a mano. Sus filas se registran, no se cambian; lo que falta se crea Inactivo; nada se activa.",
+    "adoptCandidates": "Clientes fuera de la incorporación",
+    "marketplace": "Marketplace",
+    "routesActive": "Rutas (activas / todas)",
+    "flowsCount": "Flujos",
+    "noCandidates": "Todos los clientes con rutas están en la incorporación.",
+    "adoptLabelHint": "El inicio de los nombres de sus rutas, p. ej. \"Knot\" en \"Knot - Get Orders\"",
+    "makeAdoptPlan": "Crear plan de adopción",
+    "canAdopt": "Se puede adoptar",
+    "cannotAdopt": "No se puede adoptar (ver errores / conflictos)",
+    "extraHint": "Filas del cliente que la plantilla no tiene (no se tocan):",
+    "existingRow": "Fila existente",
+    "differs": "difiere de la plantilla",
+    "adoptReviewed": "He revisado el plan (las filas encontradas quedan como están, lo que falta se crea Inactivo)"
   }
 }

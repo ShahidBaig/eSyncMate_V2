@@ -657,3 +657,21 @@ next release - only in the failure case.
 
 Other fixes: Customer object had no name in the objects list; Developer test expected an empty DeveloperUsers table (a real
 developer is granted on dev now) - it checks only its own test users.
+
+## Stage 6 - P5-04 adopt view + help guide (2026-12-01) - Stage 6 complete on dev
+
+`onboarding/onboarding-adopt` (route `edi/onboarding/adopt`, `?erp=` preselects; "Adopt existing customer" on the list):
+customers NOT under onboarding that have routes (new API `adoptCandidates`: routes active / all, flows, suggested template
+by `marketplaceCode` = `Customers.MarketplaceCode`, suggested label = most used "[Label] - ..." prefix of its route names) ->
+template + label -> **Make adopt plan** (counts Matched / Create / Conflict, Extra list, errors, warnings, every item with the
+existing row and what differs from the template) -> tick "I reviewed the plan" -> **Adopt** -> opens the customer page.
+
+`onboarding/onboarding-help-dialog`: Help Guide (style and download of the other help dialogs): how it works, the screens, new
+customer steps, what the plan shows (Create / Update / No change / Matched / Conflict / Extra), customer page actions, adopt,
+safety rules. Help button on the list, customer and adopt pages.
+
+Checked in the browser on dev: candidates (11, templates suggested correctly); KNO8068 plan only: 50 Matched, 1 Extra (route 94
+"Knot - Upload Inventory" not in the template), can be adopted, differences listed (not adopted). Adoption for real on the safe
+demo (ZZDEMO01 made, then its registry rows deleted so it looks hand-made): 36 Matched -> Adopt -> customer page, mode Adopted;
+database: 36 objects origin Adopted, 0 routes Active, connector 251 unchanged (BaseUrl still localhost). Removed after: dev clean.
+Fixed in the browser: help step labels ran into their text. Test: `adopt candidates` in OnboardingApi.

@@ -36,6 +36,7 @@ import { FlowsComponent } from './flows/flows.component';
 import { OnboardingComponent } from './onboarding/onboarding.component';
 import { OnboardingWizardComponent } from './onboarding/onboarding-wizard/onboarding-wizard.component';
 import { OnboardingCustomerComponent } from './onboarding/onboarding-customer/onboarding-customer.component';
+import { OnboardingAdoptComponent } from './onboarding/onboarding-adopt/onboarding-adopt.component';
 import { DeveloperGuard } from './guards/developer.guard';
 import { DashboardComponent } from './dashboard/dashboard.component';
 import { RoleManagementComponent } from './role-management/role-management.component';
@@ -223,6 +224,11 @@ const routes: Routes = [
     path: 'edi/onboarding/customer/:erp',
     component: OnboardingCustomerComponent,
     canActivate: [DeveloperGuard],   // Task 00011 [P5-03]: one customer under onboarding
+  },
+  {
+    path: 'edi/onboarding/adopt',
+    component: OnboardingAdoptComponent,
+    canActivate: [DeveloperGuard],   // Task 00011 [P5-04]: take an existing customer under onboarding
   },
   {
     path: 'edi/roles',

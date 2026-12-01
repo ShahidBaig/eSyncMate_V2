@@ -1,0 +1,182 @@
+<div class="help-container">
+  <div class="help-header">
+    <div class="header-left">
+      <mat-icon class="header-icon">person_add</mat-icon>
+      <div>
+        <h2 class="header-title">Onboarding — Help Guide</h2>
+        <span class="header-subtitle">Set up a marketplace customer from its template, check it, and switch it on</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button mat-icon-button class="download-btn" matTooltip="Download Help Guide" (click)="downloadHelp()"><mat-icon>download</mat-icon></button>
+      <button mat-icon-button class="close-btn" (click)="close()"><mat-icon>close</mat-icon></button>
+    </div>
+  </div>
+
+  <mat-dialog-content #helpContent class="help-content">
+
+    <!-- How it works -->
+    <section class="help-section">
+      <h3 class="section-title"><mat-icon>route</mat-icon> How Onboarding Works</h3>
+      <p class="help-text">
+        Every marketplace (Knot, Lowe's, Macy's, Michaels, Amazon, Walmart, Target Plus, Shopify) has a <strong>template</strong>: the
+        connectors, routes, schedules, flows, ship nodes and settings a customer of that marketplace needs. Onboarding builds them all
+        at once from the template, the same way every time. Only developers see these screens.
+      </p>
+      <div class="flow-diagram">
+        <div class="flow-step">
+          <div class="flow-icon" style="background:#2563eb;"><mat-icon>storefront</mat-icon></div>
+          <span class="flow-label">Template</span>
+          <span class="flow-desc">Pick the marketplace</span>
+        </div>
+        <div class="flow-arrow"><mat-icon>arrow_forward</mat-icon></div>
+        <div class="flow-step">
+          <div class="flow-icon" style="background:#7c3aed;"><mat-icon>fact_check</mat-icon></div>
+          <span class="flow-label">Plan</span>
+          <span class="flow-desc">See every row first</span>
+        </div>
+        <div class="flow-arrow"><mat-icon>arrow_forward</mat-icon></div>
+        <div class="flow-step">
+          <div class="flow-icon" style="background:#E8834A;"><mat-icon>add_task</mat-icon></div>
+          <span class="flow-label">Create</span>
+          <span class="flow-desc">All In-Active</span>
+        </div>
+        <div class="flow-arrow"><mat-icon>arrow_forward</mat-icon></div>
+        <div class="flow-step">
+          <div class="flow-icon" style="background:#0891b2;"><mat-icon>network_check</mat-icon></div>
+          <span class="flow-label">Check</span>
+          <span class="flow-desc">Connections &amp; test run</span>
+        </div>
+        <div class="flow-arrow"><mat-icon>arrow_forward</mat-icon></div>
+        <div class="flow-step">
+          <div class="flow-icon" style="background:#059669;"><mat-icon>play_circle</mat-icon></div>
+          <span class="flow-label">Activate</span>
+          <span class="flow-desc">Flow by flow</span>
+        </div>
+      </div>
+    </section>
+
+    <mat-divider></mat-divider>
+
+    <!-- Screens -->
+    <section class="help-section">
+      <h3 class="section-title"><mat-icon>dashboard</mat-icon> The Screens</h3>
+      <div class="card-grid">
+        <div class="info-card">
+          <div class="info-card-icon" style="background:#eff6ff;color:#2563eb;"><mat-icon>list</mat-icon></div>
+          <div class="info-card-body">
+            <span class="info-card-title">Onboarding list</span>
+            <span class="info-card-desc">Customers under onboarding with their last action, and the marketplace templates. Click a customer to open its page.</span>
+          </div>
+        </div>
+        <div class="info-card">
+          <div class="info-card-icon" style="background:#fff7ed;color:#E8834A;"><mat-icon>person_add</mat-icon></div>
+          <div class="info-card-body">
+            <span class="info-card-title">New customer</span>
+            <span class="info-card-desc">Seven steps: marketplace, customer, credentials, warehouses, modules, review (the plan) and create.</span>
+          </div>
+        </div>
+        <div class="info-card">
+          <div class="info-card-icon" style="background:#ecfdf5;color:#059669;"><mat-icon>person</mat-icon></div>
+          <div class="info-card-body">
+            <span class="info-card-title">Customer page</span>
+            <span class="info-card-desc">Check connections, test-run a route, activate or deactivate flows, re-apply the template, objects and history.</span>
+          </div>
+        </div>
+        <div class="info-card">
+          <div class="info-card-icon" style="background:#f5f3ff;color:#7c3aed;"><mat-icon>how_to_reg</mat-icon></div>
+          <div class="info-card-body">
+            <span class="info-card-title">Adopt existing customer</span>
+            <span class="info-card-desc">Take a customer that was set up by hand under onboarding. Its rows are recorded, not changed.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <mat-divider></mat-divider>
+
+    <!-- New customer -->
+    <section class="help-section">
+      <h3 class="section-title"><mat-icon>person_add</mat-icon> New Customer — Step by Step</h3>
+      <div class="help-table">
+        <div class="help-row step-row"><span class="step-num">1</span><div><span class="help-label">Marketplace</span><span class="help-desc">Pick the template. A template card on the list opens the wizard with it already chosen.</span></div></div>
+        <div class="help-row step-row"><span class="step-num">2</span><div><span class="help-label">Customer</span><span class="help-desc">The ERP customer id (upper case) and the label every route and flow name starts with, e.g. "Knot - Get Orders".</span></div></div>
+        <div class="help-row step-row"><span class="step-num">3</span><div><span class="help-label">Credentials</span><span class="help-desc">The marketplace keys and urls. They are stored encrypted, never shown again, and cleared from the screen after creating.</span></div></div>
+        <div class="help-row step-row"><span class="step-num">4</span><div><span class="help-label">Warehouses</span><span class="help-desc">Which warehouse (WHSID) feeds which marketplace ship node / location.</span></div></div>
+        <div class="help-row step-row"><span class="step-num">5</span><div><span class="help-label">Modules</span><span class="help-desc">Required routes are always made; tick the optional ones (e.g. cancellations) the customer needs.</span></div></div>
+        <div class="help-row step-row"><span class="step-num">6</span><div><span class="help-label">Review</span><span class="help-desc">The plan: every row that will be made. A conflict (a name or id already used by someone else) blocks creating.</span></div></div>
+        <div class="help-row step-row"><span class="step-num">7</span><div><span class="help-label">Create</span><span class="help-desc">Everything is made in one go (all or nothing), In-Active and without schedule jobs.</span></div></div>
+      </div>
+    </section>
+
+    <mat-divider></mat-divider>
+
+    <!-- Plan actions -->
+    <section class="help-section">
+      <h3 class="section-title"><mat-icon>fact_check</mat-icon> What the Plan Shows</h3>
+      <div class="help-table">
+        <div class="help-row"><span class="help-label"><span class="status-pill new-st">Create</span></span><span class="help-desc">The row does not exist yet and will be made (In-Active).</span></div>
+        <div class="help-row"><span class="help-label"><span class="status-pill updated-st">Update</span></span><span class="help-desc">Re-apply only: the template changed, or a new key was given; the row is brought up to date.</span></div>
+        <div class="help-row"><span class="help-label"><span class="status-pill synced-st">No change</span></span><span class="help-desc">Already as the template says. Fields changed on the Setup screens are listed as "changed outside onboarding" and kept, unless you tick "Also restore".</span></div>
+        <div class="help-row"><span class="help-label"><span class="status-pill approved-st">Matched</span></span><span class="help-desc">Adopt only: an existing row of the customer was found for this template item. It is recorded, not changed; differences are listed.</span></div>
+        <div class="help-row"><span class="help-label"><span class="status-pill error-st">Conflict</span></span><span class="help-desc">Unclear or taken (e.g. two routes of one type, a name used by another customer). Nothing can be done until it is solved.</span></div>
+        <div class="help-row"><span class="help-label"><span class="status-pill pending-st">Extra</span></span><span class="help-desc">Adopt only: rows of the customer the template does not have. They are left alone.</span></div>
+      </div>
+    </section>
+
+    <mat-divider></mat-divider>
+
+    <!-- Customer page -->
+    <section class="help-section">
+      <h3 class="section-title"><mat-icon>person</mat-icon> The Customer Page</h3>
+      <div class="card-grid">
+        <div class="action-card">
+          <div class="ac-icon" style="background:#E8834A;"><mat-icon>network_check</mat-icon></div>
+          <div class="ac-body"><span class="ac-title">Check connections</span><span class="ac-desc">Logs in to the marketplace and SPARS with the stored keys and tries the database. Secrets are masked in the result.</span></div>
+        </div>
+        <div class="action-card">
+          <div class="ac-icon" style="background:#0891b2;"><mat-icon>science</mat-icon></div>
+          <div class="ac-body"><span class="ac-title">Test run</span><span class="ac-desc">Runs one route once now, also when it is In-Active. Status and schedule stay. The result arrives in the bell and in Logs.</span></div>
+        </div>
+        <div class="action-card">
+          <div class="ac-icon" style="background:#059669;"><mat-icon>play_arrow</mat-icon></div>
+          <div class="ac-body"><span class="ac-title">Activate / Deactivate</span><span class="ac-desc">Per flow or all. Activation needs a passed check; "Activate anyway" forces it and is logged. Jobs are made and removed as on the Flows screen.</span></div>
+        </div>
+        <div class="action-card">
+          <div class="ac-icon" style="background:#7c3aed;"><mat-icon>sync</mat-icon></div>
+          <div class="ac-body"><span class="ac-title">Re-apply template</span><span class="ac-desc">After a template update: shows the plan first, then applies it. Keys, warehouses and the optional routes the customer has stay.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <mat-divider></mat-divider>
+
+    <!-- Adopt -->
+    <section class="help-section">
+      <h3 class="section-title"><mat-icon>how_to_reg</mat-icon> Adopt an Existing Customer</h3>
+      <div class="help-table">
+        <div class="help-row step-row"><span class="step-num">1</span><div><span class="help-label">Pick the customer</span><span class="help-desc">Customers with routes that are not under onboarding yet. The template (by marketplace) and the label (from its route names) are suggested.</span></div></div>
+        <div class="help-row step-row"><span class="step-num">2</span><div><span class="help-label">Make the adopt plan</span><span class="help-desc">Routes are matched by route type, connectors through those routes, flows by title or by their routes.</span></div></div>
+        <div class="help-row step-row"><span class="step-num">3</span><div><span class="help-label">Read it</span><span class="help-desc">Matched rows keep their values and status (active routes stay active). Missing items are created In-Active. Extra rows are left alone.</span></div></div>
+        <div class="help-row step-row"><span class="step-num">4</span><div><span class="help-label">Adopt</span><span class="help-desc">Tick that you reviewed the plan and adopt. From then on the customer page and re-apply work for it.</span></div></div>
+      </div>
+    </section>
+
+    <mat-divider></mat-divider>
+
+    <!-- Safety -->
+    <section class="help-section">
+      <h3 class="section-title"><mat-icon>verified_user</mat-icon> Safety Rules</h3>
+      <div class="tip-box">
+        <mat-icon>lightbulb</mat-icon>
+        <div>
+          <p><strong>Nothing runs by itself:</strong> everything onboarding creates is In-Active and has no schedule job until you activate a flow.</p>
+          <p><strong>All or nothing:</strong> a create, re-apply or adopt runs in one database transaction; on any error nothing is written.</p>
+          <p><strong>Keys stay secret:</strong> stored encrypted, never sent back to the screen, never written to the history.</p>
+          <p><strong>Everything is logged:</strong> each plan, create, check, test run, activation (forced or not) and re-apply is in the History.</p>
+        </div>
+      </div>
+    </section>
+
+  </mat-dialog-content>
+</div>

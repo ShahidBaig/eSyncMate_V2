@@ -10,6 +10,8 @@ import { TranslateModule } from '@ngx-translate/core';
 import { NgToastService } from 'ng-angular-popup';
 import { Router } from '@angular/router';
 import { OnboardingService } from '../services/onboarding.service';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { OnboardingHelpDialogComponent } from './onboarding-help-dialog/onboarding-help-dialog.component';
 
 /**
  * Task 00011 [P5-01]: Setup > Onboarding - the customers under onboarding (provisioned and adopted) and the marketplace
@@ -20,7 +22,7 @@ import { OnboardingService } from '../services/onboarding.service';
   templateUrl: './onboarding.component.html',
   styleUrls: ['./onboarding.component.scss'],
   standalone: true,
-  imports: [CommonModule, DatePipe, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, MatTooltipModule, MatProgressBarModule, TranslateModule],
+  imports: [CommonModule, DatePipe, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, MatTooltipModule, MatProgressBarModule, MatDialogModule, TranslateModule],
 })
 export class OnboardingComponent implements OnInit {
   customers: any[] = [];
@@ -28,7 +30,7 @@ export class OnboardingComponent implements OnInit {
   isLoading = false;
   readonly columns = ['erpCustomerId', 'template', 'mode', 'objects', 'lastAction', 'lastRunDate'];
 
-  constructor(private onboarding: OnboardingService, private toast: NgToastService, private router: Router) {}
+  constructor(private onboarding: OnboardingService, private toast: NgToastService, private router: Router, private dialog: MatDialog) {}
 
   ngOnInit(): void {
     this.load();
@@ -56,6 +58,14 @@ export class OnboardingComponent implements OnInit {
 
   newCustomer(template?: any): void {
     this.router.navigate(['edi/onboarding/new'], { queryParams: template ? { template: template.key } : {} });
+  }
+
+  adoptCustomer(): void {
+    this.router.navigate(['edi/onboarding/adopt']);
+  }
+
+  openHelp(): void {
+    this.dialog.open(OnboardingHelpDialogComponent, { width: '90%', maxWidth: '1200px', maxHeight: '90vh' });
   }
 
   openCustomer(row: any): void {

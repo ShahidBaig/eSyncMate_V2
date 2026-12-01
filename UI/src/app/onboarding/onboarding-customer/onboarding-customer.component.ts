@@ -13,6 +13,8 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { NgToastService } from 'ng-angular-popup';
 import { OnboardingService } from '../../services/onboarding.service';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { OnboardingHelpDialogComponent } from '../onboarding-help-dialog/onboarding-help-dialog.component';
 
 /**
  * Task 00011 [P5-03]: one customer under onboarding - what onboarding owns (objects with their rows), connection checks,
@@ -25,7 +27,7 @@ import { OnboardingService } from '../../services/onboarding.service';
   styleUrls: ['./onboarding-customer.component.scss'],
   standalone: true,
   imports: [CommonModule, DatePipe, FormsModule, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, MatTooltipModule,
-            MatProgressBarModule, MatCheckboxModule, MatExpansionModule, TranslateModule],
+            MatProgressBarModule, MatCheckboxModule, MatExpansionModule, MatDialogModule, TranslateModule],
 })
 export class OnboardingCustomerComponent implements OnInit {
   erp = '';
@@ -46,7 +48,7 @@ export class OnboardingCustomerComponent implements OnInit {
   readonly objectColumns = ['objectType', 'name', 'status', 'origin', 'version', 'row'];
   readonly runColumns = ['startedDate', 'action', 'result', 'summary'];
 
-  constructor(private onboarding: OnboardingService, private toast: NgToastService, private route: ActivatedRoute, private router: Router) {}
+  constructor(private onboarding: OnboardingService, private toast: NgToastService, private route: ActivatedRoute, private router: Router, private dialog: MatDialog) {}
 
   ngOnInit(): void {
     this.erp = this.route.snapshot.paramMap.get('erp') || '';
@@ -176,6 +178,10 @@ export class OnboardingCustomerComponent implements OnInit {
 
   isBusy(what: string): boolean {
     return this.busy === what;
+  }
+
+  openHelp(): void {
+    this.dialog.open(OnboardingHelpDialogComponent, { width: '90%', maxWidth: '1200px', maxHeight: '90vh' });
   }
 
   back(): void {

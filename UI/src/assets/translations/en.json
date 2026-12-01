@@ -510,7 +510,7 @@
   "onboarding": {
     "intro": "Create a customer of a marketplace from its template, check its connections and switch it on. Developers only.",
     "newCustomer": "New customer",
-    "adopt": "Adopt existing",
+    "adopt": "Adopt",
     "adoptHint": "Take an existing customer under its template (nothing is deleted)",
     "refresh": "Refresh",
     "customers": "Customers under onboarding",
@@ -590,6 +590,23 @@
     "runsTitle": "History",
     "result": "Result",
     "summary": "Summary",
-    "forceActivate": "Activate anyway (logged)"
+    "forceActivate": "Activate anyway (logged)",
+    "help": "Help Guide",
+    "adoptExisting": "Adopt existing customer",
+    "adoptTitle": "Adopt existing customer",
+    "adoptIntro": "Take a customer that was set up by hand under onboarding. Its rows are recorded, not changed; missing items are created In-Active; nothing is activated.",
+    "adoptCandidates": "Customers not under onboarding",
+    "marketplace": "Marketplace",
+    "routesActive": "Routes (active / all)",
+    "flowsCount": "Flows",
+    "noCandidates": "Every customer with routes is under onboarding.",
+    "adoptLabelHint": "The start of its route names, e.g. \"Knot\" in \"Knot - Get Orders\"",
+    "makeAdoptPlan": "Make adopt plan",
+    "canAdopt": "Can be adopted",
+    "cannotAdopt": "Cannot be adopted (see errors / conflicts)",
+    "extraHint": "Rows of the customer the template does not have (left alone):",
+    "existingRow": "Existing row",
+    "differs": "differs from the template",
+    "adoptReviewed": "I reviewed the plan (matched rows stay as they are, missing ones are created In-Active)"
   }
 }

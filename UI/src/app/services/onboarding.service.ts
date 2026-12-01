@@ -47,6 +47,7 @@ export class OnboardingService {
   activate(erpCustomerId: string, flowItemKey: string | null, force = false) { return this.post<string[]>('activate', { erpCustomerId, flowItemKey, force }); }
   deactivate(erpCustomerId: string, flowItemKey: string | null) { return this.post<string[]>('deactivate', { erpCustomerId, flowItemKey }); }
   customers() { return this.post<any[]>('customers'); }
+  adoptCandidates() { return this.post<any[]>('adoptCandidates'); }
   customer(erpCustomerId: string) { return this.post<{ objects: any[]; runs: any[] }>('customer', { erpCustomerId }); }
   runs(erpCustomerId: string) { return this.post<any[]>('runs', { erpCustomerId }); }
 }

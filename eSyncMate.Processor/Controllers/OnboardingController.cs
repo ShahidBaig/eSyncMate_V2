@@ -203,6 +203,38 @@ namespace eSyncMate.Processor.Controllers
                           ORDER BY P.ERPCustomerID")
         };
 
+        /// <summary>
+        /// Task 00011 [P5-04]: existing customers NOT under onboarding that have routes - what can be adopted. Suggests the template
+        /// (template marketplaceCode = Customers.MarketplaceCode) and the label (the most used "[Label] - ..." prefix of its route names).
+        /// </summary>
+        [HttpPost("adoptCandidates")]
+        public Answer AdoptCandidates()
+        {
+            List<Dictionary<string, object?>> l_Customers = Rows(@"SELECT C.ERPCustomerID, C.Name, C.MarketplaceCode, COUNT(R.Id) AS Routes,
+                                                                          SUM(CASE WHEN R.Status = 'Active' THEN 1 ELSE 0 END) AS ActiveRoutes,
+                                                                          (SELECT COUNT(*) FROM dbo.Flows F WHERE F.CustomerID = C.ERPCustomerID AND ISNULL(F.Status, '') <> 'DELETED') AS Flows
+                                                                   FROM dbo.Customers C
+                                                                        JOIN dbo.Routes R ON R.CustomerName = C.ERPCustomerID AND ISNULL(R.Status, '') <> 'DELETED'
+                                                                   WHERE NOT EXISTS (SELECT 1 FROM dbo.ProvisionedCustomers P WHERE P.ERPCustomerID = C.ERPCustomerID)
+                                                                   GROUP BY C.ERPCustomerID, C.Name, C.MarketplaceCode
+                                                                   ORDER BY C.ERPCustomerID");
+            List<Dictionary<string, object?>> l_Names = Rows("SELECT CustomerName, Name FROM dbo.Routes WHERE ISNULL(Status, '') <> 'DELETED' AND CustomerName IS NOT NULL");
+            List<MarketplaceTemplate> l_Templates = TemplateLoader.Marketplaces().ToList();
+
+            foreach (Dictionary<string, object?> l_Customer in l_Customers)
+            {
+                string l_Erp = Convert.ToString(l_Customer["ERPCustomerID"]) ?? string.Empty;
+                string l_Code = Convert.ToString(l_Customer["MarketplaceCode"]) ?? string.Empty;
+                l_Customer["TemplateKey"] = l_Templates.FirstOrDefault(t => string.Equals(t.MarketplaceCode, l_Code, StringComparison.OrdinalIgnoreCase))?.Key;
+                l_Customer["Label"] = l_Names.Where(r => string.Equals(Convert.ToString(r["CustomerName"]), l_Erp, StringComparison.OrdinalIgnoreCase))
+                                             .Select(r => Convert.ToString(r["Name"]) ?? string.Empty).Where(n => n.Contains(" - "))
+                                             .GroupBy(n => n.Substring(0, n.IndexOf(" - ", StringComparison.Ordinal)).Trim())
+                                             .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault() ?? l_Erp;
+            }
+
+            return new Answer { Data = l_Customers };
+        }
+
         /// <summary>One customer: every owned object with its row (exists, name, status, job), never connector data.</summary>
         [HttpPost("customer")]
         public Answer Customer([FromBody] CustomerRequest body) => new()

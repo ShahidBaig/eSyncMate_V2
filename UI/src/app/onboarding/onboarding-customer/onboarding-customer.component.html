@@ -1,5 +1,6 @@
 <h2 class="page-title">
   <mat-icon>person</mat-icon><span class="title-text">{{ erp }}</span>
+  <button mat-icon-button class="help-btn" [matTooltip]="'onboarding.help' | translate" (click)="openHelp()"><mat-icon>help_outline</mat-icon></button>
   <button mat-stroked-button class="back-btn" (click)="back()"><mat-icon>arrow_back</mat-icon>{{ 'onboarding.backToList' | translate }}</button>
 </h2>
 

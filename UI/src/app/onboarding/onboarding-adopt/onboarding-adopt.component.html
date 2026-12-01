@@ -1,0 +1,89 @@
+<h2 class="page-title">
+  <mat-icon>how_to_reg</mat-icon><span class="title-text">{{ 'onboarding.adoptTitle' | translate }}</span>
+  <button mat-icon-button class="help-btn" [matTooltip]="'onboarding.help' | translate" (click)="openHelp()"><mat-icon>help_outline</mat-icon></button>
+  <button mat-stroked-button class="back-btn" (click)="back()"><mat-icon>arrow_back</mat-icon>{{ 'onboarding.backToList' | translate }}</button>
+</h2>
+
+<div class="adopt-page">
+  <mat-progress-bar [style.visibility]="loading || busy ? 'visible' : 'hidden'" mode="indeterminate" color="accent"></mat-progress-bar>
+
+  <mat-card>
+    <mat-card-content>
+      <p class="intro"><mat-icon>info</mat-icon>{{ 'onboarding.adoptIntro' | translate }}</p>
+      <div class="section-title"><mat-icon>groups</mat-icon><span>{{ 'onboarding.adoptCandidates' | translate }}</span></div>
+      <div class="table-scroll">
+        <table mat-table [dataSource]="candidates" [trackBy]="trackByErp" class="full">
+          <ng-container matColumnDef="erp"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.customer' | translate }}</th><td mat-cell *matCellDef="let c"><strong>{{ c.ERPCustomerID }}</strong></td></ng-container>
+          <ng-container matColumnDef="marketplace"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.marketplace' | translate }}</th><td mat-cell *matCellDef="let c">{{ c.MarketplaceCode }}</td></ng-container>
+          <ng-container matColumnDef="routes"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.routesActive' | translate }}</th><td mat-cell *matCellDef="let c">{{ c.ActiveRoutes }} / {{ c.Routes }}</td></ng-container>
+          <ng-container matColumnDef="flows"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.flowsCount' | translate }}</th><td mat-cell *matCellDef="let c">{{ c.Flows }}</td></ng-container>
+          <ng-container matColumnDef="template"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.template' | translate }}</th>
+            <td mat-cell *matCellDef="let c"><span *ngIf="c.TemplateKey; else none" class="chip">{{ c.TemplateKey }}</span><ng-template #none><span class="muted">-</span></ng-template></td></ng-container>
+          <tr mat-header-row *matHeaderRowDef="candidateColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: candidateColumns" class="clickable" [class.selected]="row === selected" (click)="select(row)"></tr>
+        </table>
+      </div>
+      <p class="muted" *ngIf="!loading && candidates.length === 0">{{ 'onboarding.noCandidates' | translate }}</p>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card *ngIf="selected">
+    <mat-card-content>
+      <div class="section-title"><mat-icon>tune</mat-icon><span>{{ selected.ERPCustomerID }}</span></div>
+      <div class="form-row">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'onboarding.template' | translate }}</mat-label>
+          <mat-select [(ngModel)]="templateKey" (selectionChange)="plan = null">
+            <mat-option *ngFor="let t of templates" [value]="t.key">{{ t.displayName }} ({{ t.key }})</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'onboarding.marketplaceLabel' | translate }}</mat-label>
+          <input matInput [(ngModel)]="label" (input)="plan = null" maxlength="100">
+          <mat-hint>{{ 'onboarding.adoptLabelHint' | translate }}</mat-hint>
+        </mat-form-field>
+        <button mat-flat-button class="btn-main" (click)="makePlan()" [disabled]="!!busy || !templateKey || !label.trim()">
+          <mat-icon>fact_check</mat-icon>{{ 'onboarding.makeAdoptPlan' | translate }}
+        </button>
+      </div>
+
+      <ng-container *ngIf="plan">
+        <div class="summary">
+          <span class="chip" *ngFor="let c of counts" [ngClass]="c.action.toLowerCase()">{{ c.count }} {{ c.action }}</span>
+          <span class="chip extra" *ngIf="plan.extra?.length">{{ plan.extra.length }} Extra</span>
+          <span class="verdict" [class.ok]="plan.canApply">{{ (plan.canApply ? 'onboarding.canAdopt' : 'onboarding.cannotAdopt') | translate }}</span>
+        </div>
+
+        <div class="messages errors" *ngIf="plan.errors?.length"><div *ngFor="let e of plan.errors"><mat-icon>error</mat-icon>{{ e }}</div></div>
+        <div class="messages warnings" *ngIf="plan.warnings?.length"><div *ngFor="let w of plan.warnings"><mat-icon>warning</mat-icon>{{ w }}</div></div>
+        <div class="messages extra" *ngIf="plan.extra?.length">
+          <div class="extra-head"><mat-icon>inventory</mat-icon>{{ 'onboarding.extraHint' | translate }}</div>
+          <div *ngFor="let x of plan.extra" class="extra-row">{{ x }}</div>
+        </div>
+
+        <div class="table-scroll">
+          <table mat-table [dataSource]="plan.items" class="full">
+            <ng-container matColumnDef="action"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.action' | translate }}</th>
+              <td mat-cell *matCellDef="let i"><span class="chip" [ngClass]="i.action.toLowerCase()">{{ i.action }}</span></td></ng-container>
+            <ng-container matColumnDef="objectType"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.object' | translate }}</th><td mat-cell *matCellDef="let i">{{ i.objectType }}</td></ng-container>
+            <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.name' | translate }}</th><td mat-cell *matCellDef="let i">{{ i.name }}</td></ng-container>
+            <ng-container matColumnDef="existingId"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.existingRow' | translate }}</th>
+              <td mat-cell *matCellDef="let i">{{ i.action === 'Matched' && i.existingId ? '#' + i.existingId : '' }}</td></ng-container>
+            <ng-container matColumnDef="reason"><th mat-header-cell *matHeaderCellDef>{{ 'onboarding.reason' | translate }}</th>
+              <td mat-cell *matCellDef="let i" class="reason">{{ i.reason }}
+                <span *ngIf="i.changedOutside?.length" class="differs"> · {{ 'onboarding.differs' | translate }}: {{ i.changedOutside.join(', ') }}</span></td></ng-container>
+            <tr mat-header-row *matHeaderRowDef="planColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: planColumns"></tr>
+          </table>
+        </div>
+
+        <div class="adopt-bar">
+          <mat-checkbox [(ngModel)]="reviewed" [disabled]="!plan.canApply">{{ 'onboarding.adoptReviewed' | translate }}</mat-checkbox>
+          <button mat-flat-button class="btn-main" (click)="adopt()" [disabled]="!plan.canApply || !reviewed || !!busy">
+            <mat-icon>how_to_reg</mat-icon>{{ 'onboarding.adopt' | translate }}
+          </button>
+        </div>
+      </ng-container>
+    </mat-card-content>
+  </mat-card>
+</div>

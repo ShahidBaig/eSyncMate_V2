@@ -394,3 +394,11 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Issues**: RouteWorker stack overflow on a failing DB login (infinite recursion in DBConnector) - fixed; Apply enabled with
   nothing to apply - fixed; Customer object without name - fixed; Developer test cleanup check broken by the real grant - fixed.
   Tests: Planner, ReApply, OnboardingApi, CustomerPage, Check, Developer, Apply all pass. Dev clean afterwards.
+
+### Step 37: Stage 6 - P5-04 adopt view + help guide (2026-12-01)
+- **Files changed**: UI `onboarding/onboarding-adopt/*`, `onboarding/onboarding-help-dialog/*` (new), `onboarding.component.*`
+  (Adopt + Help buttons), `onboarding-customer.component.*` (Help), `onboarding.service.ts` (adoptCandidates), routing, en/es texts
+  (`adopt` changed to "Adopt" - was unused); `OnboardingController.cs` (adoptCandidates); Tests (adopt candidates check).
+- **What was done**: adopt view (candidates, suggested template/label, plan, review tick, adopt) and help guide; browser-verified
+  (KNO8068 plan only; demo adopted for real then removed). Stage 6 (screens) complete on dev.
+- **Issues**: help step labels ran into the text - fixed with a local style.

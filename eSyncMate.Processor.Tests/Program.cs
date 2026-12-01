@@ -968,6 +968,11 @@ async Task OnboardingApiTests()
         Check($"reapply without warehouses (customer page): {l_Bare.Message}", l_Bare.Code == 200
             && ((eSyncMate.Processor.Provisioning.ProvisioningApplyResult)l_Bare.Data!).Plan.Items.Where(i => i.ObjectType == "ShipNode").All(i => i.Action == "No change")
             && ((eSyncMate.Processor.Provisioning.ProvisioningApplyResult)l_Bare.Data!).Plan.Items.Any(i => i.ObjectType == "ShipNode"));
+        // [P5-04] adopt candidates: existing customers with routes that are not under onboarding, with the suggested template + label
+        var l_Candidates = Newtonsoft.Json.Linq.JArray.FromObject(l_Controller.AdoptCandidates().Data!);
+        var l_Kno = l_Candidates.FirstOrDefault(c => (string?)c["ERPCustomerID"] == "KNO8068");
+        Check($"adopt candidates: {l_Candidates.Count}, KNO8068 suggested knot / label '{l_Kno?["Label"]}', the onboarded test customer is not offered",
+            (string?)l_Kno?["TemplateKey"] == "knot" && !string.IsNullOrWhiteSpace((string?)l_Kno?["Label"]) && !l_Candidates.Any(c => (string?)c["ERPCustomerID"] == l_Erp));
         var l_Header = Newtonsoft.Json.Linq.JObject.FromObject(l_Controller.Customer(new() { ERPCustomerID = l_Erp }).Data!)["Customer"];
         Check("customer: the registry entry for the page header (template, version, mode, label)", (string?)l_Header?["TemplateKey"] == "knot" && (string?)l_Header?["Mode"] == "Provisioned"
             && (string?)l_Header?["MarketplaceLabel"] == "ZZ Api Knot");
