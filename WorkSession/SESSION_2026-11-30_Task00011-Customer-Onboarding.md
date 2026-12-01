@@ -345,5 +345,13 @@ Analyse the lead's two documents and produce one final development plan for revi
   without conflict.
 - **Result**: 118 PASS (5 groups) + template groups PASS, golden unchanged, dev clean.
 
+### Step 31: Stage 5 - P4-06 connection checks (2026-12-01)
+- **Files**: new `ProvisioningChecker.cs`; tests with a fake HTTP handler (`FakeHttp`), 32 checks.
+- **No production call**: every request answered by the fake handler (17), Amazon endpoint and Shopify token replaced.
+- **Found**: copied DB connection string is the old dev one (SQL check fails on dev, as it should) -> ApplicationSettings
+  Onboarding.PlatformDbConnectorId or connector 23 on dev. Test output once printed the SPARS key inside the token URL (fake
+  call only) -> test prints paths only now; SPARS key rotation added to the lead's list.
+- **Result**: Check 32 PASS, golden unchanged, dev clean.
+
 ## Summary
 (fill at the end)

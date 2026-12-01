@@ -508,3 +508,34 @@ existing connector, the extra route untouched and not recorded, registry Adopted
 all No change with the names reported; adopt again / unknown customer refused. Runner: `-- adopt-plan <ERP> <template> <label> [detail]`.
 Tests: 28; registry / plan / apply / re-apply / adopt 118 PASS; template groups PASS; golden unchanged; dev has no test rows.
 
+## Stage 5 - P4-06 connection checks (2026-12-01)
+
+`ProvisioningChecker.CheckAsync(erp, userNo)` (`eSyncMate.Processor/Provisioning/ProvisioningChecker.cs`): for a customer under
+onboarding, with ITS stored connectors (from the registry); the template's probes plus an SQL check:
+
+| Check | Request (reads only) | Passes when |
+|---|---|---|
+| miraklAccount (Lowe's, Knot, Macy's, Michaels) | GET `{BaseUrl}/api/account`, the connector's Authorization header | the shop comes back (name, id) |
+| walmartToken | POST `{BaseUrl}token`, Basic client id/secret, WM_SVC.NAME, WM_MARKET, grant_type=client_credentials (as WalmartConnector) | a token |
+| amazonLwa | POST the LWA endpoint, refresh token (TokenSecret), client id/secret, application id (Realm) (as AmazonConnector) | a token |
+| shopifyShop | POST `{BaseUrl}graphql.json` `{ shop { name } }` with the token ShopifyConnector gives | the shop |
+| targetSeller | GET `{BaseUrl}orders?per_page=1` with the connector headers | HTTP 200 |
+| sparsInventory | SPARS token (as SCSConnector), then page 1 of the customer's full inventory feed (as the route; nothing acknowledged) | Success; **Code 407 = "not configured in SPARS"** (SPARS must set up the customer's items) |
+| sql | the database of the SQL connectors opens; every procedure the connectors call exists | both |
+
+Results show what was found or the HTTP answer (200 characters), with every key / token / password masked; the run is logged
+(`Check`, Success only when all pass). Nothing is changed anywhere.
+
+Tested WITHOUT any real call (17 requests, all answered by a fake HTTP handler; Amazon endpoint and Shopify token replaced):
+test customers for Knot, Walmart, Amazon, Shopify and Target made on dev (removed afterwards); each request checked (URL,
+method, auth headers, body); Mirakl 200 / 401 (key masked in the answer); SPARS 407 and a feed with pages; Walmart token;
+Amazon invalid_grant; Shopify shop; Target 200; results and run log free of secrets. 32 tests.
+
+Found on dev by the SQL check: the database connectors onboarding copies (from the most used SQL connector, 23) hold the OLD dev
+connection string (the dev password was changed later), so they do not open on dev. Set ApplicationSettings
+`Onboarding.PlatformDbConnectorId` to a connector with the right connection, or update connector 23 on dev; at the client the
+copied connection is the live one.
+
+Note: in one test run the recorded SPARS token URL (it carries the SPARS key, as SPARS requires) was printed in the developer's
+own test output; the request went to the fake handler only, nothing was sent or stored. The test now prints paths only.
+

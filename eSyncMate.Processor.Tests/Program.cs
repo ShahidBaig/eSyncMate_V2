@@ -163,6 +163,7 @@ if (RunGroup("PlannerTests")) PlannerTests();
 if (RunGroup("ApplyTests")) ApplyTests();
 if (RunGroup("ReApplyTests")) ReApplyTests();
 if (RunGroup("AdoptTests")) AdoptTests();
+if (RunGroup("CheckTests")) await CheckTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -718,6 +719,176 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P4-06]: connection checks - every HTTP call goes to a fake handler (nothing reaches a marketplace or SPARS);
+//    test customers ZZCHK* on dev, removed afterwards ──
+async Task CheckTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P4-06] Connection checks (fake HTTP) ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    string[] l_Customers = { "ZZCHKKNOT", "ZZCHKWAL", "ZZCHKAMA", "ZZCHKSHOP", "ZZCHKTAR" };
+
+    string Text(string sql, string erp)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        l_Command.Parameters.AddWithValue("@erp", erp);
+        l_Connection.Open();
+        return Convert.ToString(l_Command.ExecuteScalar()) ?? "";
+    }
+
+    void Remove(string erp)
+    {
+        Text(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+            DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
+            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp; DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
+            DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
+            DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+            DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;", erp);
+    }
+
+    // a customer of a template with fake values (no real key anywhere)
+    eSyncMate.Processor.Provisioning.ProvisioningApplyResult Make(string template, string erp, Dictionary<string, string> values)
+    {
+        var l_Template = eSyncMate.Processor.Provisioning.TemplateLoader.Get(template)!;
+        var l_Request = new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = template, ERPCustomerID = erp, MarketplaceLabel = "ZZ Check " + erp };
+        foreach (var l_Field in l_Template.Fields)
+            l_Request.Values[l_Field.Key] = values.TryGetValue(l_Field.Key, out string? v) ? v : l_Field.Default ?? (l_Field.Type == "url" ? "https://zz-fake.test/" : "zz-fake-" + l_Field.Key + "-0123456789");
+        if (l_Template.Warehouses != null) l_Request.Warehouses.Add(new() { WHSID = "L10", Target = "ZZNODE" });
+        return new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Apply(l_Request, 1);
+    }
+
+    // the fake network: answers by URL, records every request, refuses anything else
+    var l_Sent = new List<(string Method, string Url, string Headers, string Body)>();
+    int l_Answered = 0;     // every request the fake network answered (l_Sent is cleared per customer)
+    Func<HttpRequestMessage, (int Status, string Body)> l_Answer = _ => (500, "no answer set");
+    var l_Handler = new FakeHttp(async request =>
+    {
+        string l_Body = request.Content == null ? "" : await request.Content.ReadAsStringAsync();
+        l_Sent.Add((request.Method.Method, request.RequestUri!.ToString(), string.Join("; ", request.Headers.Select(h => h.Key + "=" + string.Join(",", h.Value))), l_Body));
+        Interlocked.Increment(ref l_Answered);
+        var (l_Status, l_Text) = l_Answer(request);
+        return new HttpResponseMessage((System.Net.HttpStatusCode)l_Status) { Content = new StringContent(l_Text) };
+    });
+    var l_Checker = new eSyncMate.Processor.Provisioning.ProvisioningChecker(l_ConnectionString, CommonUtils.EncryptionKey, null, l_Handler)
+    {
+        ShopifyToken = _ => Task.FromResult("zz-fake-shopify-token-000"),
+        AmazonTokenEndpoint = "https://zz-fake-amazon.test/auth/o2/token"
+    };
+
+    foreach (string l_Erp in l_Customers) Remove(l_Erp);
+    try
+    {
+        // ---------------- Knot (Mirakl) + SPARS + SQL
+        const string l_MiraklKey = "zz-fake-mirakl-key-0123456789";
+        var l_Knot = Make("knot", "ZZCHKKNOT", new() { ["headerAuthorization"] = l_MiraklKey });
+        Check("Knot test customer created", l_Knot.Success, l_Knot.Message);
+        l_Answer = r => r.RequestUri!.AbsolutePath.EndsWith("/api/account") ? (200, "{\"shop_id\": 2001, \"shop_name\": \"ZZ Knot Shop\"}")
+                       : r.RequestUri!.AbsolutePath.EndsWith("/Get_Token") ? (200, "{\"Code\":\"100\",\"Token\":\"zz-spars-token-xyz\"}")
+                       : r.RequestUri!.AbsolutePath.EndsWith("/full-inventory-feed") ? (200, "{\"Success\": false, \"Code\": 407, \"Message\": \"No items are configured against provided Customer ID.\"}")
+                       : (599, "unexpected " + r.RequestUri);
+        l_Sent.Clear();
+        var l_KnotResults = await l_Checker.CheckAsync("ZZCHKKNOT", 1);
+        var l_Mirakl = l_KnotResults.SingleOrDefault(x => x.Kind == "miraklAccount");
+        Check("Knot: the Mirakl check passes with the shop name", l_Mirakl?.Ok == true && l_Mirakl.Detail.Contains("ZZ Knot Shop"), l_Mirakl?.Detail ?? "no result");
+        Check("... it called GET <Mirakl URL>/api/account with the customer's key in Authorization",
+            l_Sent.Any(s => s.Method == "GET" && s.Url == "https://knot-prod.mirakl.net/api/account" && s.Headers.Contains("Authorization=" + l_MiraklKey)),
+            string.Join(" | ", l_Sent.Select(s => s.Method + " " + new Uri(s.Url).GetLeftPart(UriPartial.Path))));   // never the query: SPARS carries its key there
+        var l_Spars = l_KnotResults.SingleOrDefault(x => x.Kind == "sparsInventory");
+        Check("SPARS Code 407: the check fails with \"not configured in SPARS\"", l_Spars != null && !l_Spars.Ok && l_Spars.Detail.Contains("not configured in SPARS"), l_Spars?.Detail);
+        Check("... SPARS was asked for a token, then page 1 of the customer's full feed with that token",
+            l_Sent.Any(s => s.Url.Contains("/Get_Token?key=")) && l_Sent.Any(s => s.Url.Contains("/full-inventory-feed?AccessToken=zz-spars-token-xyz") && s.Body.Contains("\"CustomerID\":\"ZZCHKKNOT\"") && s.Body.Contains("\"PageNo\":1")));
+        // the database connectors were copied from the most used SQL connector; on dev its connection string is the old one
+        // (the dev password changed) - the check must say so, without the password
+        var l_Sql = l_KnotResults.SingleOrDefault(x => x.Kind == "sql");
+        string l_StoredConnection = (string?)Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(
+            Text($"SELECT Data FROM dbo.Connectors WHERE Id = {l_Sql?.ConnectorId ?? 0}", ""), CommonUtils.EncryptionKey) ?? "{}")["ConnectionString"] ?? "";
+        string l_StoredPassword = new System.Data.SqlClient.SqlConnectionStringBuilder(l_StoredConnection).Password;
+        Check("SQL check: the copied connection either opens or the failure is reported without the password",
+            l_Sql != null && (l_Sql.Ok || (l_Sql.Detail.Contains("SqlException") && (l_StoredPassword.Length == 0 || !l_Sql.Detail.Contains(l_StoredPassword)))), l_Sql?.Ok == true ? l_Sql.Detail : "failed as expected on dev (stale copied password)");
+
+        // with the dev connection string in the customer's database connectors the SQL check passes
+        foreach (int l_DbConnector in l_Knot.Objects.Where(o => o.Key.StartsWith("connector.db") || o.Key == "connector.eSyncMateDataConnection").Select(o => o.Value))
+        {
+            var l_Data = Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Text($"SELECT Data FROM dbo.Connectors WHERE Id = {l_DbConnector}", ""), CommonUtils.EncryptionKey)!);
+            if ((string?)l_Data["ConnectivityType"] != "SqlServer") continue;
+            l_Data["ConnectionString"] = l_ConnectionString;
+            Text($"UPDATE dbo.Connectors SET Data = '{eSyncMate.Processor.Helpers.EncryptionHelper.EncryptConnectorData(l_Data.ToString(Newtonsoft.Json.Formatting.None), CommonUtils.EncryptionKey)}' WHERE Id = {l_DbConnector}", "");
+        }
+        var l_SqlAgain = (await l_Checker.CheckAsync("ZZCHKKNOT", 1)).SingleOrDefault(x => x.Kind == "sql");
+        Check("SQL check with a working connection: passes (database opens, every procedure the connectors call exists)", l_SqlAgain?.Ok == true, l_SqlAgain?.Detail);
+        Check("... no check result holds the Mirakl key or the SPARS token", !Newtonsoft.Json.JsonConvert.SerializeObject(l_KnotResults).Contains(l_MiraklKey)
+            && !Newtonsoft.Json.JsonConvert.SerializeObject(l_KnotResults).Contains("zz-spars-token-xyz"));
+        Check("... the runs are logged as Check / Failed (a check failed), without secrets",
+            Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND Action = 'Check' AND Result = 'Failed'", "ZZCHKKNOT") != "0"
+            && Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND PlanJson LIKE '%zz-fake-mirakl%'", "ZZCHKKNOT") == "0");
+
+        l_Answer = r => r.RequestUri!.AbsolutePath.EndsWith("/api/account") ? (401, "{\"message\": \"Unauthorized: key " + l_MiraklKey + " is not valid\"}")
+                       : r.RequestUri!.AbsolutePath.EndsWith("/Get_Token") ? (200, "{\"Code\":\"100\",\"Token\":\"zz-spars-token-xyz\"}")
+                       : (200, "{\"Success\": true, \"Code\": 100, \"TotalPages\": 12, \"InventoryFeed\": [{}, {}]}");
+        var l_Second = await l_Checker.CheckAsync("ZZCHKKNOT", 1);
+        Check("Mirakl key refused (401): the check fails and the answer is shown with the key masked",
+            l_Second.Single(x => x.Kind == "miraklAccount") is { Ok: false } m && m.Detail.Contains("HTTP 401") && !m.Detail.Contains(l_MiraklKey) && m.Detail.Contains("***"), l_Second.Single(x => x.Kind == "miraklAccount").Detail);
+        Check("SPARS with items: the check passes (12 pages)", l_Second.Single(x => x.Kind == "sparsInventory") is { Ok: true } s && s.Detail.Contains("12 page"), l_Second.Single(x => x.Kind == "sparsInventory").Detail);
+
+        // ---------------- Walmart
+        var l_Wal = Make("walmart", "ZZCHKWAL", new());
+        Check("Walmart test customer created", l_Wal.Success, l_Wal.Message);
+        l_Answer = r => r.RequestUri!.AbsolutePath.EndsWith("/token") ? (200, "{\"access_token\": \"zz-walmart-token\", \"expires_in\": 900}") : (200, "{\"Success\": true, \"TotalPages\": 1}");
+        l_Sent.Clear();
+        var l_WalResults = await l_Checker.CheckAsync("ZZCHKWAL", 1);
+        Check("Walmart: the token check passes", l_WalResults.SingleOrDefault(x => x.Kind == "walmartToken")?.Ok == true, l_WalResults.SingleOrDefault(x => x.Kind == "walmartToken")?.Detail);
+        Check("... POST token with Basic auth, WM_SVC.NAME and grant_type=client_credentials",
+            l_Sent.Any(s => s.Method == "POST" && s.Url.EndsWith("/token") && s.Headers.Contains("Authorization=Basic ") && s.Headers.Contains("WM_SVC.NAME=WalmartAPI") && s.Body == "grant_type=client_credentials"));
+        Check("... the Walmart token is not shown", !Newtonsoft.Json.JsonConvert.SerializeObject(l_WalResults).Contains("zz-walmart-token"));
+
+        // ---------------- Amazon
+        var l_Ama = Make("amazon", "ZZCHKAMA", new());
+        Check("Amazon test customer created", l_Ama.Success, l_Ama.Message);
+        l_Answer = r => r.RequestUri!.Host == "zz-fake-amazon.test" ? (400, "{\"error\": \"invalid_grant\", \"error_description\": \"The request has an invalid grant parameter : refresh_token\"}") : (200, "{\"Success\": true, \"TotalPages\": 1}");
+        l_Sent.Clear();
+        var l_AmaResults = await l_Checker.CheckAsync("ZZCHKAMA", 1);
+        Check("Amazon: a refused refresh token fails the check with Amazon's answer", l_AmaResults.SingleOrDefault(x => x.Kind == "amazonLwa") is { Ok: false } a && a.Detail.Contains("invalid_grant"),
+            l_AmaResults.SingleOrDefault(x => x.Kind == "amazonLwa")?.Detail);
+        Check("... POST to the LWA endpoint with grant_type=refresh_token", l_Sent.Any(s => s.Method == "POST" && s.Url.StartsWith("https://zz-fake-amazon.test/") && s.Body.Contains("grant_type=refresh_token")));
+
+        // ---------------- Shopify
+        var l_Shop = Make("shopify", "ZZCHKSHOP", new());
+        Check("Shopify test customer created", l_Shop.Success, l_Shop.Message);
+        l_Answer = r => r.RequestUri!.AbsolutePath.EndsWith("/graphql.json") ? (200, "{\"data\": {\"shop\": {\"name\": \"ZZ Store\", \"myshopifyDomain\": \"zz-store.myshopify.com\"}}}") : (200, "{\"Success\": true, \"TotalPages\": 1}");
+        l_Sent.Clear();
+        var l_ShopResults = await l_Checker.CheckAsync("ZZCHKSHOP", 1);
+        Check("Shopify: the shop check passes with the shop name", l_ShopResults.SingleOrDefault(x => x.Kind == "shopifyShop") is { Ok: true } sh && sh.Detail.Contains("ZZ Store"), l_ShopResults.SingleOrDefault(x => x.Kind == "shopifyShop")?.Detail);
+        Check("... GraphQL with the shop token in X-Shopify-Access-Token", l_Sent.Any(s => s.Url.EndsWith("/graphql.json") && s.Headers.Contains("X-Shopify-Access-Token=zz-fake-shopify-token-000")));
+
+        // ---------------- Target
+        var l_Tar = Make("target", "ZZCHKTAR", new());
+        Check("Target test customer created", l_Tar.Success, l_Tar.Message);
+        l_Answer = r => r.RequestUri!.AbsolutePath.EndsWith("/orders") ? (200, "[]") : (200, "{\"Success\": true, \"TotalPages\": 1}");
+        l_Sent.Clear();
+        var l_TarResults = await l_Checker.CheckAsync("ZZCHKTAR", 1);
+        Check("Target: the seller check passes", l_TarResults.SingleOrDefault(x => x.Kind == "targetSeller")?.Ok == true, l_TarResults.SingleOrDefault(x => x.Kind == "targetSeller")?.Detail);
+        Check("... GET <seller orders URL>orders?per_page=1 with the customer's x-api-key", l_Sent.Any(s => s.Method == "GET" && s.Url.Contains("/sellers/") && s.Url.EndsWith("orders?per_page=1") && s.Headers.Contains("x-api-key=")));
+
+        // ---------------- nothing went anywhere else; a customer not under onboarding gives no results
+        // the checker's only way out is its HttpClient (built on the fake handler); Shopify token and Amazon endpoint are replaced
+        Check($"every request of every check was answered by the fake network ({l_Answered} requests, none reached a real system)", l_Answered > 10 && l_Handler.Calls == l_Answered);
+        Check("a customer not under onboarding: no checks, run logged as Failed", (await l_Checker.CheckAsync("ZZCHKNOBODY", 1)).Count == 0
+            && Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND Result = 'Failed'", "ZZCHKNOBODY") == "1");
+        Text("DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp", "ZZCHKNOBODY");
+    }
+    finally
+    {
+        foreach (string l_Erp in l_Customers) Remove(l_Erp);
+    }
+
+    Check("the test customers are removed again", l_Customers.All(erp => Text("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp", erp) == "0"
+        && Text("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp", erp) == "0"));
 }
 
 // ── Task 00011 [P4-05]: adopt (dev: a legacy-style test customer ZZKNOT01, removed afterwards; real customers planned only) ──
@@ -1850,4 +2021,13 @@ async Task AmazonTokenTests()
         l_Stop.Cancel();
         l_Server.Stop();
     }
+}
+
+/// <summary>Task 00011 [P4-06]: a fake network for the connection checks - every request is answered here, nothing leaves the machine.</summary>
+class FakeHttp : HttpMessageHandler
+{
+    private readonly Func<HttpRequestMessage, Task<HttpResponseMessage>> _answer;
+    public int Calls;
+    public FakeHttp(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) { _answer = answer; }
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) { Interlocked.Increment(ref Calls); return _answer(request); }
 }
