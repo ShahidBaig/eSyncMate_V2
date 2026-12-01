@@ -92,6 +92,12 @@ namespace eSyncMate.Processor.Provisioning
             if (!l_Registry.IsInstalled())
                 l_Plan.Errors.Add("The provisioning registry is not on this database (run OB_08_Provisioning_Registry.sql).");
 
+            // Task 00011 [P6]: an adopted customer was set up by hand - what is not given now is not known; it means "keep what the
+            // row has" (keep markers), the same way the adopt recorded it, so a re-apply compares like with like and never writes
+            // a default or a platform value (e.g. the database connection string) over the customer's own
+            bool l_KeepUnknown = adopt || string.Equals(l_Registered?.Mode, ProvisionedCustomer.ModeAdopted, StringComparison.OrdinalIgnoreCase);
+            Dictionary<string, string> l_PlatformKept = new(StringComparer.Ordinal);   // keep marker -> the platform value (for rows to create)
+
             if (adopt && l_Registered != null)
                 l_Plan.Errors.Add($"{l_Erp} is already under onboarding ({l_Registered.Mode}); use re-apply.");
             if (adopt && l_Db.Int("SELECT Id FROM dbo.Customers WHERE ERPCustomerID = @v", l_Erp) == null)
@@ -111,7 +117,7 @@ namespace eSyncMate.Processor.Provisioning
 
                 // Task 00011 [P4-04]: re-apply of a customer under onboarding - a secret left blank keeps the stored value
                 // adopt: no field is needed for rows that exist; a row that must be created and needs a blank value is refused later
-                if (l_Value.Length == 0 && ((l_Field.Type == TemplateField.TypeSecret && l_Registered != null) || adopt))
+                if (l_Value.Length == 0 && ((l_Field.Type == TemplateField.TypeSecret && l_Registered != null) || l_KeepUnknown))
                 {
                     l_Value = KeepMarker(l_Field.Key);
                     l_Values[l_Field.Key] = l_Value;
@@ -188,7 +194,7 @@ namespace eSyncMate.Processor.Provisioning
             else
             {
                 // adopt takes the customer as it is: the warehouse rules only warn
-                List<string> l_WarehouseProblems = adopt ? l_Plan.Warnings : l_Plan.Errors;
+                List<string> l_WarehouseProblems = l_KeepUnknown ? l_Plan.Warnings : l_Plan.Errors;
 
                 if (l_Warehouses.Count < l_Template.Warehouses.Min)
                     l_WarehouseProblems.Add($"At least {l_Template.Warehouses.Min} warehouse(s) must be mapped ({l_Template.Warehouses.TargetLabel}).");
@@ -269,7 +275,7 @@ namespace eSyncMate.Processor.Provisioning
             {
                 JObject l_Data = new();
                 if (l_Connector.CopyFrom != null && l_Platform.TryGetValue(l_Connector.CopyFrom, out JObject? l_From))
-                    l_Data = (JObject)l_From.DeepClone();
+                    l_Data = l_KeepUnknown ? KeepPlatformValues(l_From, l_Connector.CopyFrom, l_PlatformKept, l_Secrets) : (JObject)l_From.DeepClone();
                 foreach (JProperty l_Property in l_Connector.Data.Properties())
                     l_Data[l_Property.Name] = l_Property.Value.DeepClone();
                 l_Data = RenderObject(l_Data, $"connector \"{l_Connector.Id}\"");
@@ -387,9 +393,17 @@ namespace eSyncMate.Processor.Provisioning
             }
 
             if (adopt)
+            {
                 MatchForAdopt(l_Plan, l_Db, l_Erp);
+                MirrorLiveRoutes(l_Plan, l_Db);
+            }
             else
                 ResolveActions(l_Plan, l_Owned, l_Db);
+
+            // a row to CREATE has nothing to keep: the platform values go in (Payload only; Display and the hash keep the markers)
+            foreach (ProvisioningPlanItem l_Item in l_Plan.Items.Where(i => i.Action == ProvisioningPlan.Create))
+                foreach (JValue l_Kept in l_Item.Payload.Descendants().OfType<JValue>().Where(v => v.Value is string s && l_PlatformKept.ContainsKey(s)).ToList())
+                    l_Kept.Value = l_PlatformKept[(string)l_Kept.Value!];
 
             // look at the values, not the JSON text (the marker's control character is escaped in JSON)
             foreach (ProvisioningPlanItem l_Item in l_Plan.Items.Where(i => HasKeepMarker(i.Payload)))
@@ -442,6 +456,46 @@ namespace eSyncMate.Processor.Provisioning
         }
 
         // ---------------------------------------------------------------- adopt (P4-05)
+
+        /// <summary>
+        /// Task 00011 [P6]: a flow row that adopt CREATES for a route the customer already has takes that route's own status and
+        /// schedule (not the template's), and a new flow holding an active route is Active. Otherwise the Flows screen would show
+        /// a live route as In-Active, and saving that flow there (Sp_LogAndUpdateRoute) would switch the live route off or move
+        /// its schedule. Only the new rows get these values; the route itself is never touched and nothing is scheduled.
+        /// </summary>
+        private static void MirrorLiveRoutes(ProvisioningPlan plan, Db db)
+        {
+            Dictionary<string, ProvisioningPlanItem> l_Routes = plan.Items.Where(i => i.ObjectType == "Route").ToDictionary(i => i.ItemKey, StringComparer.OrdinalIgnoreCase);
+
+            foreach (ProvisioningPlanItem l_Detail in plan.Items.Where(i => i.ObjectType == "FlowDetail" && i.Action == ProvisioningPlan.Create))
+            {
+                if (!l_Routes.TryGetValue((string?)l_Detail.Payload["Route"] ?? string.Empty, out ProvisioningPlanItem? l_Route)
+                    || l_Route.Action != ProvisioningPlan.Matched || l_Route.ExistingId == null)
+                    continue;
+
+                DataTable l_Live = db.Table(@"SELECT Status, FrequencyType, StartDate, EndDate, RepeatCount, WeekDays, OnDay, ExecutionTime
+                                              FROM dbo.Routes WHERE Id = CAST(@v AS INT)", l_Route.ExistingId.Value.ToString());
+                if (l_Live.Rows.Count == 0) continue;
+                DataRow l_Row = l_Live.Rows[0];
+
+                l_Detail.Payload["Status"] = string.Equals(Convert.ToString(l_Row["Status"]), "Active", StringComparison.OrdinalIgnoreCase) ? "Active" : "In-Active";
+                l_Detail.Payload["FrequencyType"] = Convert.ToString(l_Row["FrequencyType"]);
+                if (l_Row["StartDate"] is DateTime l_Start) l_Detail.Payload["StartDate"] = l_Start;
+                if (l_Row["EndDate"] is DateTime l_End) l_Detail.Payload["EndDate"] = l_End;
+                l_Detail.Payload["RepeatCount"] = l_Row["RepeatCount"] is DBNull ? 0 : Convert.ToInt32(l_Row["RepeatCount"]);
+                l_Detail.Payload["WeekDays"] = l_Row["WeekDays"] is DBNull ? null : Convert.ToString(l_Row["WeekDays"]);
+                l_Detail.Payload["OnDay"] = l_Row["OnDay"] is DBNull ? null : Convert.ToString(l_Row["OnDay"]);
+                l_Detail.Payload["ExecutionTime"] = l_Row["ExecutionTime"] is DBNull ? null : Convert.ToString(l_Row["ExecutionTime"]);
+                l_Detail.Reason = $"missing - will be created with the status ({l_Detail.Payload["Status"]}) and schedule of route {l_Route.ExistingId} (the live route is not touched)";
+            }
+
+            foreach (ProvisioningPlanItem l_Flow in plan.Items.Where(i => i.ObjectType == "Flow" && i.Action == ProvisioningPlan.Create))
+            {
+                bool l_Active = plan.Items.Any(d => d.ObjectType == "FlowDetail" && (string?)d.Payload["Flow"] == l_Flow.ItemKey && (string?)d.Payload["Status"] == "Active");
+                l_Flow.Payload["Status"] = l_Active ? "Active" : "In-Active";
+                if (l_Active) l_Flow.Reason = "missing - will be created Active (it holds active routes; nothing is scheduled)";
+            }
+        }
 
         /// <summary>
         /// Matches the template items to the rows of an existing customer: routes by route type (two routes of one type =
@@ -582,6 +636,16 @@ namespace eSyncMate.Processor.Provisioning
                         continue;
                     }
 
+                    // the recorded content is what the template gives: nothing is written, so another row's name does not matter
+                    // (an adopted row keeps its own name; another row of the customer may carry the template name)
+                    if (l_Owned.ContentHash == l_Item.ContentHash)
+                    {
+                        l_Item.ExistingId = l_Owned.ObjectId;
+                        l_Item.Action = ProvisioningPlan.NoChange;
+                        l_Item.Reason = null;
+                        continue;
+                    }
+
                     if (l_Item.ExistingId != null && l_Item.ExistingId != l_Owned.ObjectId)
                     {
                         l_Item.Action = ProvisioningPlan.Conflict;
@@ -629,6 +693,17 @@ namespace eSyncMate.Processor.Provisioning
                     string l_Was = l_Old == null ? "" : l_Old.Type == JTokenType.String ? (string?)l_Old ?? "" : l_Old.ToString(Formatting.None);
                     if (l_Property.Value.Type == JTokenType.Array || l_Property.Value.Type == JTokenType.Object)
                     {
+                        // Task 00011 [P6]: a value kept from the row ({{secret:keep:...}}) is the row's own: not compared
+                        if (l_Old != null && l_Property.Value.ToString().Contains("{{secret:" + KeptName))
+                        {
+                            JObject l_Wrapped = new() { [l_Property.Name] = l_Old.DeepClone() };
+                            foreach (JValue l_Kept in ((JContainer)l_Property.Value).Descendants().OfType<JValue>().Where(v => ((string?)v.Value as string ?? "").StartsWith("{{secret:" + KeptName)))
+                            {
+                                JValue l_Probe = (JValue)new JObject { [l_Property.Name] = l_Property.Value.DeepClone() }.SelectToken(l_Kept.Path.Substring(l_Kept.Path.IndexOf(l_Property.Name, StringComparison.Ordinal)))!;
+                                if (StoredAt(l_Wrapped, l_Probe) is JValue l_Same) l_Same.Value = l_Kept.Value;
+                            }
+                            l_Old = l_Wrapped[l_Property.Name];
+                        }
                         // headers / parameters: compare without the secret values
                         if (!string.Equals(Mask((JObject)new JObject { ["x"] = l_Old?.DeepClone() }, new()).ToString(Formatting.None),
                                            Mask((JObject)new JObject { ["x"] = l_Property.Value.DeepClone() }, new()).ToString(Formatting.None), StringComparison.Ordinal))
@@ -669,6 +744,28 @@ namespace eSyncMate.Processor.Provisioning
         public static bool HasKeepMarker(JToken token) => token is JContainer l_Container
             ? l_Container.DescendantsAndSelf().OfType<JValue>().Any(v => IsKeepMarker(v.Value as string))
             : token is JValue l_Value && IsKeepMarker(l_Value.Value as string);
+
+        /// <summary>
+        /// Task 00011 [P6]: the platform connector's data with every non-empty text replaced by a keep marker (the pair names of
+        /// Headers / Parmeters stay, they locate the stored value); the real values are remembered for rows to create.
+        /// </summary>
+        private static JObject KeepPlatformValues(JObject platform, string key, Dictionary<string, string> kept, Dictionary<string, string> secrets)
+        {
+            JObject l_Data = (JObject)platform.DeepClone();
+            foreach (JValue l_Value in l_Data.Descendants().OfType<JValue>().Where(v => v.Value is string { Length: > 0 }).ToList())
+            {
+                if (l_Value.Parent is JProperty { Name: var l_Name } && l_Name.Equals("Name", StringComparison.OrdinalIgnoreCase) && l_Value.Parent.Parent?.Parent is JArray)
+                    continue;
+                string l_Marker = KeepMarker($"{key}.{l_Value.Path}");
+                kept[l_Marker] = (string)l_Value.Value!;
+                secrets[l_Marker] = $"{KeptName}{key}.{l_Value.Path}";   // Display / hash / log: {{secret:keep:platform.db.ConnectionString}}
+                l_Value.Value = l_Marker;
+            }
+            return l_Data;
+        }
+
+        /// <summary>Display name prefix of a value that is kept from the row (Display shows {{secret:keep:...}}).</summary>
+        private const string KeptName = "keep:";
 
         private static IEnumerable<string> KeptFields(JObject payload) =>
             payload.Descendants().OfType<JValue>().Where(v => IsKeepMarker(v.Value as string)).Select(v => ((string)v.Value!).Substring(KeepPrefix.Length).TrimEnd('\u0001')).Distinct();

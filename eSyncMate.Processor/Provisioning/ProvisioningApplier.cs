@@ -149,7 +149,9 @@ namespace eSyncMate.Processor.Provisioning
 
                 l_Result.Objects = l_Ids;
                 l_Result.Success = true;
-                l_Result.Message = $"Applied: {l_Plan.Summary}. Routes and flows are In-Active; activate them from the flows when the checks pass.";
+                l_Result.Message = l_Plan.Adopt
+                    ? $"Adopted: {l_Plan.Summary}. Existing rows are recorded unchanged; new routes are In-Active, new flow rows of existing routes take their status and schedule."
+                    : $"Applied: {l_Plan.Summary}. Routes and flows are In-Active; activate them from the flows when the checks pass.";
                 l_Registry.FinishRun(l_Result.RunId, ProvisioningRegistry.RunSuccess, l_Result.Message, l_PlanJson, null, l_ProvisionedId);
             }
             catch (Exception ex)
@@ -199,12 +201,14 @@ namespace eSyncMate.Processor.Provisioning
 
                 case "Flow":
                     return Identity(c, t, @"INSERT INTO dbo.Flows (CustomerID, Title, Description, Status, CreatedDate, CreatedBy, SequenceNo)
-                                            VALUES (@erp, @title, @desc, 'In-Active', GETDATE(), @user, @seq)",
+                                            VALUES (@erp, @title, @desc, @status, GETDATE(), @user, @seq)",
+                        ("@status", S(p, "Status") ?? "In-Active"),   // Task 00011 [P6]: adopt mirrors live routes, else In-Active
                         ("@erp", S(p, "CustomerID")), ("@title", S(p, "Title")), ("@desc", S(p, "Description")), ("@user", userNo), ("@seq", (int)p["SequenceNo"]!));
 
                 case "FlowDetail":
                     return Identity(c, t, @"INSERT INTO dbo.FlowDetails (FlowId, RouteId, Status, FrequencyType, StartDate, EndDate, RepeatCount, WeekDays, OnDay, ExecutionTime, CreatedDate, CreatedBy)
-                                            VALUES (@flow, @route, 'In-Active', @freq, @start, @end, @repeat, @week, @onDay, @time, GETDATE(), @user)",
+                                            VALUES (@flow, @route, @status, @freq, @start, @end, @repeat, @week, @onDay, @time, GETDATE(), @user)",
+                        ("@status", S(p, "Status") ?? "In-Active"),   // Task 00011 [P6]: adopt mirrors the live route, else In-Active
                         ("@flow", ids[S(p, "Flow")!]), ("@route", ids[S(p, "Route")!]), ("@freq", S(p, "FrequencyType")), ("@start", (DateTime)p["StartDate"]!), ("@end", (DateTime)p["EndDate"]!),
                         ("@repeat", (int?)p["RepeatCount"] ?? 0), ("@week", S(p, "WeekDays")), ("@onDay", S(p, "OnDay")), ("@time", S(p, "ExecutionTime")), ("@user", userNo));
 

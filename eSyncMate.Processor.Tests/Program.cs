@@ -59,6 +59,129 @@ if (args.Length > 3 && args[0].Equals("adopt-plan", StringComparison.OrdinalIgno
     return 0;
 }
 
+// Task 00011 [P6]: "adopt-rehearsal adopt|revert" = Stage 7 on the dev copy. adopt: every live customer in the plan's order is
+// adopted; its existing rows (routes, connectors, flows, flow rows, partner groups, ship nodes, settings) must be byte-identical
+// afterwards, and a re-apply plan must show No change. revert: OB_10 for each, then the same rows must still be identical.
+if (args.Length > 1 && args[0].Equals("adopt-rehearsal", StringComparison.OrdinalIgnoreCase))
+{
+    string l_Cs = Golden.DevConnection();
+    string l_Snapshots = Path.Combine(Golden.TaskFolder(), "..", "..", "..", "eSyncMate.Processor.Tests", "bin", "adopt-rehearsal");
+    Directory.CreateDirectory(l_Snapshots);
+    (string Erp, string Template)[] l_Order = { ("WKE1000", "shopify"), ("KNO8068", "knot"), ("LOW2221MP", "lowes"), ("MAC0149M", "macys"), ("MIC1300MP", "michaels"),
+        ("WAL4001MP", "walmart"), ("WAL4001MPCA", "walmart"), ("AMA1005", "amazon"), ("AMA1006", "amazon"), ("TAR6266P", "target"), ("TAR6266PAH", "target") };
+
+    string Scalar(string sql, string erp)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_Cs);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection) { CommandTimeout = 300 };
+        l_Command.Parameters.AddWithValue("@erp", erp);
+        l_Connection.Open();
+        // FOR JSON comes back split over several rows of ~2000 characters: join them all
+        var l_Text = new System.Text.StringBuilder();
+        using (var l_Reader = l_Command.ExecuteReader()) while (l_Reader.Read()) l_Text.Append(Convert.ToString(l_Reader[0]));
+        return l_Text.ToString();
+    }
+
+    // every row of the customer as JSON (ids fixed at the first snapshot, so new rows do not count)
+    string Snapshot(string erp) => Scalar(@"SELECT
+          (SELECT * FROM dbo.Routes WHERE CustomerName = @erp ORDER BY Id FOR JSON PATH) AS Routes,
+          (SELECT * FROM dbo.Connectors WHERE Id IN (SELECT SourceConnectorId FROM dbo.Routes WHERE CustomerName = @erp UNION SELECT DestinationConnectorId FROM dbo.Routes WHERE CustomerName = @erp) ORDER BY Id FOR JSON PATH) AS Connectors,
+          (SELECT * FROM dbo.Flows WHERE CustomerID = @erp ORDER BY Id FOR JSON PATH) AS Flows,
+          (SELECT FD.* FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp ORDER BY FD.Id FOR JSON PATH) AS FlowDetails,
+          (SELECT G.* FROM dbo.PartnerGroups G JOIN dbo.Customers C ON C.Id IN (G.SourcePartyId, G.DestinationPartyId) WHERE C.ERPCustomerID = @erp ORDER BY G.Id FOR JSON PATH) AS PartnerGroups,
+          (SELECT * FROM dbo.Customers WHERE ERPCustomerID = @erp FOR JSON PATH) AS Customer,
+          (SELECT * FROM dbo.CustomerSettings WHERE CustomerID = @erp ORDER BY Id FOR JSON PATH) AS Settings,
+          (SELECT * FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp ORDER BY ID FOR JSON PATH) AS TargetNodes,
+          (SELECT * FROM dbo.WalmartShipNodes WHERE CustomerID = @erp ORDER BY ID FOR JSON PATH) AS WalmartNodes
+        FOR JSON PATH, WITHOUT_ARRAY_WRAPPER", erp);
+
+    // the same rows as the snapshot (rows the adopt added are left out)
+    string Restrict(string now, string before)
+    {
+        var l_Now = Newtonsoft.Json.Linq.JObject.Parse(now); var l_Before = Newtonsoft.Json.Linq.JObject.Parse(before);
+        foreach (var l_Property in l_Now.Properties().ToList())
+        {
+            if (l_Property.Value is not Newtonsoft.Json.Linq.JArray l_Rows) continue;
+            var l_Ids = (l_Before[l_Property.Name] as Newtonsoft.Json.Linq.JArray ?? new()).Select(r => (string?)(r["Id"] ?? r["ID"])).ToHashSet();
+            l_Property.Value = new Newtonsoft.Json.Linq.JArray(l_Rows.Where(r => l_Ids.Contains((string?)(r["Id"] ?? r["ID"]))));
+        }
+        foreach (var l_Property in l_Before.Properties()) if (l_Now[l_Property.Name] == null) l_Now[l_Property.Name] = new Newtonsoft.Json.Linq.JArray();
+        // FOR JSON leaves out an empty table: a table the customer had no rows in stays left out
+        foreach (var l_Property in l_Now.Properties().ToList()) if (l_Before[l_Property.Name] == null && l_Property.Value is Newtonsoft.Json.Linq.JArray { Count: 0 }) l_Property.Remove();
+        return l_Now.ToString(Newtonsoft.Json.Formatting.None);
+    }
+    string Normal(string json) => Newtonsoft.Json.Linq.JObject.Parse(json).ToString(Newtonsoft.Json.Formatting.None);
+
+    int l_Failures = 0;
+    void Line(bool ok, string text) { Console.WriteLine((ok ? "PASS  " : "FAIL  ") + text); if (!ok) l_Failures++; }
+
+    if (args[1].Equals("snapshot", StringComparison.OrdinalIgnoreCase) && args.Length > 3)
+    {
+        File.WriteAllText(args[3], Snapshot(args[2]));   // one customer's rows as JSON, for a manual compare
+        return 0;
+    }
+
+    if (args[1].Equals("adopt", StringComparison.OrdinalIgnoreCase))
+    {
+        foreach (var (l_Erp, l_Key) in l_Order)
+        {
+            string l_Label = Scalar(@"SELECT TOP 1 LEFT(Name, CHARINDEX(' - ', Name) - 1) FROM dbo.Routes WHERE CustomerName = @erp AND Name LIKE '% - %' AND ISNULL(Status, '') <> 'DELETED'
+                                      GROUP BY LEFT(Name, CHARINDEX(' - ', Name) - 1) ORDER BY COUNT(*) DESC", l_Erp);
+            string l_Before = Snapshot(l_Erp);
+            File.WriteAllText(Path.Combine(l_Snapshots, l_Erp + ".json"), l_Before);
+            var l_Request = new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = l_Key, ERPCustomerID = l_Erp, MarketplaceLabel = l_Label };
+            var l_Result = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_Cs, CommonUtils.EncryptionKey).Adopt(l_Request, 1);
+            Line(l_Result.Success, $"{l_Erp,-12} adopt as {l_Key} '{l_Label}': {l_Result.Message}");
+            if (!l_Result.Success) continue;
+            string l_After = Restrict(Snapshot(l_Erp), l_Before);
+            Line(l_After == Normal(l_Before), $"{l_Erp,-12} every existing row byte-identical after the adopt");
+            var l_Re = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_Cs, CommonUtils.EncryptionKey).Plan(new() { TemplateKey = l_Key, ERPCustomerID = l_Erp, MarketplaceLabel = l_Label });
+            Line(l_Re.CanApply && l_Re.Items.All(i => i.Action == "No change"), $"{l_Erp,-12} re-apply plan: {l_Re.Summary}"
+                + string.Concat(l_Re.Items.Where(i => i.Action != "No change").Select(i => $" | {i.ItemKey} {i.Action} {i.Reason}")) + string.Concat(l_Re.Errors.Select(e => " | ERROR " + e)));
+            Line(Scalar("SELECT Mode FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp", l_Erp) == "Adopted"
+                 && Scalar("SELECT COUNT(*) FROM dbo.ProvisionedObjects O JOIN dbo.ProvisionedCustomers P ON P.Id = O.ProvisionedCustomerId WHERE P.ERPCustomerID = @erp", l_Erp) == l_Result.Plan.Items.Count.ToString(),
+                 $"{l_Erp,-12} registry: Adopted, {l_Result.Plan.Items.Count} objects");
+        }
+    }
+    else
+    {
+        string l_Script = File.ReadAllText(Path.Combine(Golden.TaskFolder(), "OB_10_Adopt_Revert.sql"));
+        foreach (var (l_Erp, _) in l_Order)
+        {
+            var l_Messages = new System.Text.StringBuilder();
+            using (var l_Connection = new System.Data.SqlClient.SqlConnection(l_Cs))
+            {
+                l_Connection.InfoMessage += (_, e) => l_Messages.Append(e.Message).Append(' ');
+                l_Connection.Open();
+                using var l_Command = new System.Data.SqlClient.SqlCommand(l_Script.Replace("DECLARE @ERPCustomerID VARCHAR(50) = '';", $"DECLARE @ERPCustomerID VARCHAR(50) = '{l_Erp}';")
+                                                                                  .Replace("DECLARE @Apply         BIT         = 0;", "DECLARE @Apply         BIT         = 1;"), l_Connection);
+                using var l_Reader = l_Command.ExecuteReader();
+                do { while (l_Reader.Read()) { } } while (l_Reader.NextResult());
+            }
+            Line(l_Messages.ToString().Contains("REVERTED"), $"{l_Erp,-12} OB_10: {l_Messages.ToString().Trim()}");
+            string l_File = Path.Combine(l_Snapshots, l_Erp + ".json");
+            if (File.Exists(l_File))
+                Line(Normal(Snapshot(l_Erp)) == Normal(File.ReadAllText(l_File)), $"{l_Erp,-12} all rows exactly as before the adopt (nothing left, nothing missing)");
+        }
+    }
+
+    Console.WriteLine(l_Failures == 0 ? "REHEARSAL OK" : $"{l_Failures} FAILED");
+    return l_Failures == 0 ? 0 : 1;
+}
+
+// Task 00011 [P6]: "reapply-plan <ERP> <template> <label>" = what a re-apply of a customer under onboarding would do (read only)
+if (args.Length > 3 && args[0].Equals("reapply-plan", StringComparison.OrdinalIgnoreCase))
+{
+    var l_RePlan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(Golden.DevConnection(), CommonUtils.EncryptionKey)
+        .Plan(new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = args[2], ERPCustomerID = args[1], MarketplaceLabel = args[3] });
+    Console.WriteLine($"REAPPLY {args[1]}: {l_RePlan.Summary}");
+    foreach (var l_Item in l_RePlan.Items.Where(i => i.Action != "No change"))
+        Console.WriteLine($"  {l_Item.Action,-9} {l_Item.ItemKey,-40} {l_Item.ExistingId,6} {l_Item.Reason}");
+    foreach (string l_Error in l_RePlan.Errors) Console.WriteLine("  ERROR   " + l_Error);
+    foreach (string l_Warning in l_RePlan.Warnings.Where(w => !w.Contains("Onboarding.Platform"))) Console.WriteLine("  WARNING " + l_Warning);
+    return 0;
+}
+
 // Task 00011 [P4-04]: "plan-demo" = plan of the demo customer ZZDEMO01 without secrets (as a re-apply would see it)
 if (args.Length > 0 && args[0].Equals("plan-demo", StringComparison.OrdinalIgnoreCase))
 {
@@ -193,6 +316,7 @@ if (RunGroup("CheckTests")) await CheckTests();
 if (RunGroup("DeveloperTests")) await DeveloperTests();
 if (RunGroup("OnboardingApiTests")) await OnboardingApiTests();
 if (RunGroup("CustomerPageTests")) CustomerPageTests();
+if (RunGroup("AdoptLiveTests")) AdoptLiveTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -748,6 +872,121 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P6]: adopting a customer whose routes are LIVE but whose flows are missing (AMA1006 at the client):
+//    the new flow rows take the live route's status + schedule, the route itself is untouched (dev: ZZADOPTLIVE, removed afterwards) ──
+void AdoptLiveTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P6] Adopt with live routes and missing flows ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    const string l_Erp = "ZZADOPTLIVE";
+
+    string Text(string sql)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        l_Command.Parameters.AddWithValue("@erp", l_Erp);
+        l_Connection.Open();
+        return Convert.ToString(l_Command.ExecuteScalar()) ?? "";
+    }
+
+    void Remove() => Text(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+        DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
+        DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+        DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp;
+        DELETE C FROM dbo.Connectors C WHERE C.Id IN (SELECT SourceConnectorId FROM dbo.Routes WHERE CustomerName = @erp UNION SELECT DestinationConnectorId FROM dbo.Routes WHERE CustomerName = @erp)
+                                       AND C.Name LIKE 'ZZ Adopt Live%';
+        DELETE FROM dbo.Routes WHERE CustomerName = @erp;
+        DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
+        DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
+        DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+        DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc; SELECT 1;");
+
+    Remove();
+    try
+    {
+        // a "hand-made" Knot customer: made by the engine, then flows and registry removed; one route made live by hand
+        var l_Template = eSyncMate.Processor.Provisioning.TemplateLoader.Get("knot")!;
+        var l_Request = new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Adopt Live" };
+        foreach (var f in l_Template.Fields) l_Request.Values[f.Key] = f.Default ?? (f.Type == "url" ? "http://localhost:59999/" : "zz-fake-" + f.Key + "-0123456789");
+        l_Request.Warehouses.Add(new() { WHSID = "L10", Target = "ZZ-L10" });
+        var l_Made = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Apply(l_Request, 1);
+        Check("test customer made", l_Made.Success, l_Made.Message);
+        int l_RouteId = l_Made.Objects["route.knotGetOrders"];
+        Text($@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+            DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp; DELETE FROM dbo.Flows WHERE CustomerID = @erp;
+            DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc; DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp;
+            DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;
+            UPDATE dbo.Routes SET Status = 'Active', FrequencyType = 'Minutely', RepeatCount = 7, ExecutionTime = NULL, JobID = 'zz-live-job' WHERE Id = {l_RouteId}; SELECT 1;");
+        string l_RouteBefore = Text($"SELECT CONCAT(Status, '|', FrequencyType, '|', RepeatCount, '|', JobID, '|', CONVERT(VARCHAR(30), ModifiedDate, 126)) FROM dbo.Routes WHERE Id = {l_RouteId}");
+
+        var l_Planner = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey);
+        var l_Plan = l_Planner.Plan(new() { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Adopt Live" }, adopt: true);
+        var l_Detail = l_Plan.Items.Single(i => i.ItemKey == "flowDetail.knotGetOrders");
+        var l_Flow = l_Plan.Items.Single(i => i.ItemKey == (string?)l_Detail.Payload["Flow"]);
+        var l_OtherDetail = l_Plan.Items.First(i => i.ObjectType == "FlowDetail" && (string?)i.Payload["Flow"] != l_Flow.ItemKey);
+        Check($"adopt plan: {l_Plan.Summary}", l_Plan.CanApply, string.Join(" | ", l_Plan.Errors));
+        Check("the new flow row of the live route: Active, every 7 minutes (the route's, not the template's)", l_Detail.Action == "Create"
+            && (string?)l_Detail.Payload["Status"] == "Active" && (string?)l_Detail.Payload["FrequencyType"] == "Minutely" && (int?)l_Detail.Payload["RepeatCount"] == 7, l_Detail.Payload.ToString(Newtonsoft.Json.Formatting.None));
+        Check("its flow: Active; a flow of In-Active routes stays In-Active", (string?)l_Flow.Payload["Status"] == "Active"
+            && (string?)l_Plan.Items.Single(i => i.ItemKey == (string?)l_OtherDetail.Payload["Flow"]).Payload["Status"] == "In-Active");
+
+        var l_Adopted = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Adopt(
+            new() { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Adopt Live" }, 1);
+        Check($"adopt: {l_Adopted.Message}", l_Adopted.Success);
+        Check("database: flow row Active / Minutely / 7, its flow Active",
+            Text($"SELECT CONCAT(FD.Status, '|', FD.FrequencyType, '|', FD.RepeatCount, '|', F.Status) FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE FD.RouteId = {l_RouteId}") == "Active|Minutely|7|Active");
+        Check("the live route is untouched (status, schedule, job, modified date)",
+            Text($"SELECT CONCAT(Status, '|', FrequencyType, '|', RepeatCount, '|', JobID, '|', CONVERT(VARCHAR(30), ModifiedDate, 126)) FROM dbo.Routes WHERE Id = {l_RouteId}") == l_RouteBefore, l_RouteBefore);
+        Check("no other route became Active", Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp AND Status = 'Active'") == "1");
+
+        var l_Again = l_Planner.Plan(new() { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Adopt Live" });
+        Check($"re-apply plan right after the adopt changes nothing ({l_Again.Summary})", l_Again.Items.All(i => i.Action == "No change"),
+            string.Join(" | ", l_Again.Items.Where(i => i.Action != "No change").Select(i => i.ItemKey + " " + i.Action + " " + i.Reason)));
+
+        // OB_10: undo the adopt (the client's rollback)
+        string RunRevert(bool apply)
+        {
+            string l_Script = File.ReadAllText(Path.Combine(Golden.TaskFolder(), "OB_10_Adopt_Revert.sql"))
+                .Replace("DECLARE @ERPCustomerID VARCHAR(50) = '';", $"DECLARE @ERPCustomerID VARCHAR(50) = '{l_Erp}';")
+                .Replace("DECLARE @Apply         BIT         = 0;", $"DECLARE @Apply         BIT         = {(apply ? 1 : 0)};");
+            var l_Messages = new System.Text.StringBuilder();
+            using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+            l_Connection.InfoMessage += (_, e) => l_Messages.Append(e.Message).Append(' ');
+            l_Connection.Open();
+            using var l_Command = new System.Data.SqlClient.SqlCommand(l_Script, l_Connection);
+            using (var l_Reader = l_Command.ExecuteReader()) { do { while (l_Reader.Read()) { } } while (l_Reader.NextResult()); }
+            return l_Messages.ToString();
+        }
+
+        string l_Routes = Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp");
+        Check("OB_10 dry run changes nothing", RunRevert(false).Contains("DRY RUN") && Text("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp") == "1");
+        string l_Reverted = RunRevert(true);
+        Check("OB_10 revert: the registry is gone, the flows the adopt made are gone", l_Reverted.Contains("REVERTED")
+            && Text("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp") == "0" && Text("SELECT COUNT(*) FROM dbo.Flows WHERE CustomerID = @erp") == "0", l_Reverted);
+        Check("... the customer's own routes all stay, the live one untouched", Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp") == l_Routes
+            && Text($"SELECT CONCAT(Status, '|', FrequencyType, '|', RepeatCount, '|', JobID, '|', CONVERT(VARCHAR(30), ModifiedDate, 126)) FROM dbo.Routes WHERE Id = {l_RouteId}") == l_RouteBefore);
+        Check("... the history is kept, unlinked", Convert.ToInt32(Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND ProvisionedCustomerId IS NULL")) > 0);
+        Check("... and the customer can be adopted again (same plan)", l_Planner.Plan(new() { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Adopt Live" }, adopt: true).Summary == l_Plan.Summary);
+
+        // refusal: a route the adopt created that was switched on
+        var l_Second = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Adopt(
+            new() { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Adopt Live" }, 1);
+        Text($@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+            UPDATE dbo.ProvisionedObjects SET Origin = 'Created' WHERE ProvisionedCustomerId = @pc AND ObjectTable = 'Routes' AND ObjectId = {l_RouteId}; SELECT 1;");
+        Check("OB_10 refuses while a route the adopt created is Active", l_Second.Success && RunRevert(true).Contains("REFUSED")
+            && Text("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp") == "1");
+    }
+    finally
+    {
+        Remove();
+    }
+
+    Check("the test customer is removed again", Text("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp") == "0"
+        && Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp") == "0");
 }
 
 // ── Task 00011 [P5-03]: what the customer page sends - a bare re-apply keeps the customer's optional routes and warehouses

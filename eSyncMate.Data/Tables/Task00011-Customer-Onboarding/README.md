@@ -675,3 +675,29 @@ Checked in the browser on dev: candidates (11, templates suggested correctly); K
 demo (ZZDEMO01 made, then its registry rows deleted so it looks hand-made): 36 Matched -> Adopt -> customer page, mode Adopted;
 database: 36 objects origin Adopted, 0 routes Active, connector 251 unchanged (BaseUrl still localhost). Removed after: dev clean.
 Fixed in the browser: help step labels ran into their text. Test: `adopt candidates` in OnboardingApi.
+
+## Stage 7 - P6 adoption: dev rehearsal + client runbook (2026-12-01)
+
+The client part (adopt in quiet windows, 48 h watch per customer) is done by the user: `Stage7_Adoption_Runbook.md`.
+Dev rehearsal of all 11 customers on dev (MOR4778 is not on dev): adopt -> existing rows byte-identical -> re-apply plan all
+No change -> golden compare (normal + legacy) NO DIFFERENCES -> rollback with OB_10 -> every row exactly as before (twice).
+Command: `adopt-rehearsal adopt | revert` (snapshots in `eSyncMate.Processor.Tests/bin/adopt-rehearsal`); also
+`reapply-plan <ERP> <template> <label>` and `adopt-rehearsal snapshot <ERP> <file>`.
+
+Found by the rehearsal and fixed:
+1. **Re-apply of an adopted customer would have overwritten its own values**: every SPARS / ERP connector got an Update "new value
+   for platform.db.ConnectionString" (the platform connector's connection string instead of the customer's), Macy's / Michaels
+   got errors (shop_id required, warehouses) and Parmeters overwritten. Rule now: for an ADOPTED customer (adopt and every later
+   re-apply) what is not given means "keep what the row has" - template fields and the values copied from the platform
+   connectors become keep markers (shown as `{{secret:keep:platform.db.ConnectionString}}`); warehouse rules only warn. Rows
+   to CREATE get the real platform values. Provisioned customers are unchanged.
+2. **Re-apply conflict on Lowe's** (`route.lowesPriceImport`: the template name is carried by the customer's extra route 78):
+   an item whose recorded content is unchanged is now No change before any name check - nothing is written, the name does not matter.
+3. **Adopt-created flow rows of LIVE routes were In-Active** (AMA1006: 3 flows / 8 rows for routes that are live at the client).
+   Saving such a flow on the Flows screen (Sp_LogAndUpdateRoute) would have switched the live routes off. Now a flow row the
+   adopt creates for an existing route copies that route's status and schedule; a new flow holding an active route is Active.
+   The route itself is never touched, nothing is scheduled. Test `AdoptLive` (Active route every 7 min -> row Active / 7 min,
+   route byte-identical incl. ModifiedDate and job).
+4. New script **OB_10_Adopt_Revert.sql** (rollback of one adopt; dry run default; refuses when a route the adopt made was
+   switched on or a connector it made is used elsewhere); tested in `AdoptLive` and on all 11 customers.
+5. The adopt result message no longer says "Routes and flows are In-Active" (adopt: existing rows recorded unchanged).

@@ -402,3 +402,15 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **What was done**: adopt view (candidates, suggested template/label, plan, review tick, adopt) and help guide; browser-verified
   (KNO8068 plan only; demo adopted for real then removed). Stage 6 (screens) complete on dev.
 - **Issues**: help step labels ran into the text - fixed with a local style.
+
+### Step 38: Stage 7 - adoption dev rehearsal + client runbook (2026-12-01)
+- **Files changed**: `ProvisioningPlanner.cs` (keep rule for adopted customers, MirrorLiveRoutes, No change before name check,
+  masked platform markers, changed-outside skips kept values), `ProvisioningApplier.cs` (flow / flow row status from the plan,
+  adopt message), Tests `Program.cs` (AdoptLive group, adopt-rehearsal / reapply-plan / snapshot commands),
+  `OB_10_Adopt_Revert.sql` (new), `Stage7_Adoption_Runbook.md` (new), README.
+- **What was done**: adopt plans of all 11 dev customers (all adoptable, no conflict); full rehearsal adopt -> checks -> golden ->
+  rollback, twice; dev left as the client (registry empty, golden NO DIFFERENCES).
+- **Issues**: re-apply after adopt was unsafe (platform connection string, required fields, Lowe's name conflict) - fixed;
+  adopt-created flow rows of live routes In-Active (Flows screen save would switch live routes off) - fixed; FOR JSON read in
+  ~2000-char rows in the rehearsal snapshot - fixed (WKE1000 checked against the saved prefix after its rollback).
+- **Left for the user**: the client part (runbook), MOR4778 plan at the client, the lead's decision on retiring extra routes.
