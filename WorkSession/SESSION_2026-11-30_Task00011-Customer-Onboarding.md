@@ -511,3 +511,5 @@ Analyse the lead's two documents and produce one final development plan for revi
   showed OB_01's 8 rows but the pasted Customers had no MarketplaceCode column; expected at the client: no / no.
 - The user pasted SELECT * FROM Customers with live Target OAuth secrets / tokens: told to treat them as exposed and rotate.
 - No merge, no release yet (user decides).
+- Resolved: the user ran ONLY the read-only pre-flight at the client; the pasted Marketplaces rows came from dev. The client
+  database has no Task 00011 script applied - original state, ready for release day.
