@@ -353,5 +353,11 @@ Analyse the lead's two documents and produce one final development plan for revi
   call only) -> test prints paths only now; SPARS key rotation added to the lead's list.
 - **Result**: Check 32 PASS, golden unchanged, dev clean.
 
+### Step 32: Stage 5 - P4-07 Developer role (2026-12-01)
+- **Files**: OB_09 scripts (role, grant, verify, revert), `Provisioning/DeveloperAccess.cs` (IsDeveloper + [DeveloperOnly]),
+  AuthenticationController (claim isDeveloper), UserController (deleteUser guard); 17 tests.
+- **Dev DB**: OB_09 applied (full cycle), DeveloperUsers empty.
+- **Result**: 17 PASS, golden unchanged, dev clean; app signs in and loads with the new API.
+
 ## Summary
 (fill at the end)

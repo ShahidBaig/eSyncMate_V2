@@ -58,6 +58,13 @@ namespace eSyncMate.Processor.Controllers
             });
         }
 
+        // Task 00011 [P4-07]: a problem reading the Developer role never stops a login (it only hides the Onboarding menu)
+        private bool IsDeveloper(int userId)
+        {
+            try { return eSyncMate.Processor.Provisioning.DeveloperAccess.IsDeveloper(CommonUtils.ConnectionString, userId); }
+            catch (Exception ex) { _logger?.LogWarning(ex, "Developer role of user {UserId} could not be read", userId); return false; }
+        }
+
         private string GenerateJSONWebToken(LoginModel user, int expiresMinutes = 15)
         {
             var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(CommonUtils.JwtKey));
@@ -78,7 +85,8 @@ namespace eSyncMate.Processor.Controllers
                 new Claim("isSetupAllowed", user.IsSetupAllowed.ToString()),
                 new Claim("userID", user.UserID.ToString()),
                 new Claim("roleName", user.RoleName ?? ""),
-                new Claim("mustChangePassword", user.MustChangePassword ? "true" : "false")   // Task 00008
+                new Claim("mustChangePassword", user.MustChangePassword ? "true" : "false"),   // Task 00008
+                new Claim(eSyncMate.Processor.Provisioning.DeveloperAccess.Claim, IsDeveloper(user.Id) ? "true" : "false")   // Task 00011 [P4-07]: shows the Onboarding menu; the API asks the database itself
             };
 
             var token = new JwtSecurityToken(CommonUtils.JwtIssuer,

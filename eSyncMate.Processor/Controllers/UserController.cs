@@ -210,6 +210,13 @@ namespace eSyncMate.Processor.Controllers
                     return l_Response;
                 }
 
+                // Task 00011 [P4-07]: the Developer role is changed only by its SQL script - also not by deleting the user
+                if (eSyncMate.Processor.Provisioning.DeveloperAccess.IsDeveloper(CommonUtils.ConnectionString, model.Id))
+                {
+                    l_Response.Message = "This user has the Developer role. Remove the role first (script OB_09_Developer_Grant.sql), then delete the user.";
+                    return l_Response;
+                }
+
                 DBConnector l_Conn = new DBConnector(CommonUtils.ConnectionString);
 
                 l_Conn.GetData($"SELECT Id FROM Users WITH (NOLOCK) WHERE Id = {model.Id} AND Status <> 'DELETED'", ref l_Data);

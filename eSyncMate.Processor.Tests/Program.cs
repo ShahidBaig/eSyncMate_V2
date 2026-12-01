@@ -164,6 +164,7 @@ if (RunGroup("ApplyTests")) ApplyTests();
 if (RunGroup("ReApplyTests")) ReApplyTests();
 if (RunGroup("AdoptTests")) AdoptTests();
 if (RunGroup("CheckTests")) await CheckTests();
+if (RunGroup("DeveloperTests")) await DeveloperTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -719,6 +720,138 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P4-07]: Developer role (dev: test users ZZDEVUSER1 / 2, removed afterwards) ──
+async Task DeveloperTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P4-07] Developer role ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    string l_Grant = File.ReadAllText(Path.Combine(Golden.TaskFolder(), "OB_09_Developer_Grant.sql"));
+
+    string Text(string sql)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        l_Connection.Open();
+        return Convert.ToString(l_Command.ExecuteScalar()) ?? "";
+    }
+
+    // the grant script as a developer runs it, with its four values set; returns the PRINT lines
+    string Grant(string user, string action, bool apply)
+    {
+        string l_Sql = l_Grant.Replace("DECLARE @User   NVARCHAR(200) = N'';", $"DECLARE @User   NVARCHAR(200) = N'{user}';")
+                              .Replace("DECLARE @Action VARCHAR(10)   = 'GRANT';", $"DECLARE @Action VARCHAR(10)   = '{action}';")
+                              .Replace("DECLARE @Note   NVARCHAR(400) = N'';", "DECLARE @Note   NVARCHAR(400) = N'Task 00011 test';")
+                              .Replace("DECLARE @Apply  BIT           = 0;", $"DECLARE @Apply  BIT           = {(apply ? 1 : 0)};");
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        var l_Messages = new List<string>();
+        l_Connection.InfoMessage += (_, e) => l_Messages.Add(e.Message);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(l_Sql, l_Connection);
+        l_Connection.Open();
+        l_Command.ExecuteNonQuery();
+        return string.Join(" | ", l_Messages);
+    }
+
+    void Remove() => Text("DELETE D FROM dbo.DeveloperUsers D JOIN dbo.Users U ON U.Id = D.UserId WHERE U.USERID LIKE 'zzdevuser%'; DELETE FROM dbo.Users WHERE USERID LIKE 'zzdevuser%'; SELECT 1");
+
+    Check("OB_09 is applied on dev (table DeveloperUsers), Developer is not a row of Roles", Text("SELECT CASE WHEN OBJECT_ID('dbo.DeveloperUsers') IS NOT NULL THEN 1 ELSE 0 END") == "1"
+        && Text("SELECT COUNT(*) FROM dbo.Roles WHERE Name = 'Developer'") == "0");
+
+    Remove();
+    try
+    {
+        int l_Dev = int.Parse(Text(@"DECLARE @id INT = (SELECT MAX(Id) + 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK));
+            INSERT INTO dbo.Users (Id, FirstName, LastName, Email, Mobile, Password, Status, CreatedDate, CreatedBy, UserType, Company, CustomerName, IsSetupAllowed, USERID, MFAEnabled, ThemePreference, MustChangePassword)
+            VALUES (@id, 'ZZ', 'Developer', 'zzdevuser1@test.invalid', '', 'x', 'Active', GETDATE(), 1, 'ADMIN', '', '', 1, 'zzdevuser1', 0, 'light', 0); SELECT @id;"));
+        int l_Other = int.Parse(Text(@"DECLARE @id INT = (SELECT MAX(Id) + 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK));
+            INSERT INTO dbo.Users (Id, FirstName, LastName, Email, Mobile, Password, Status, CreatedDate, CreatedBy, UserType, Company, CustomerName, IsSetupAllowed, USERID, MFAEnabled, ThemePreference, MustChangePassword)
+            VALUES (@id, 'ZZ', 'Inactive', 'zzdevuser2@test.invalid', '', 'x', 'In-Active', GETDATE(), 1, 'ADMIN', '', '', 1, 'zzdevuser2', 0, 'light', 0); SELECT @id;"));
+
+        // the grant script
+        string l_Dry = Grant("zzdevuser1", "GRANT", false);
+        eSyncMate.Processor.Provisioning.DeveloperAccess.ClearCache();
+        Check("grant script, dry run: says DRY RUN and grants nothing", l_Dry.Contains("DRY RUN") && !eSyncMate.Processor.Provisioning.DeveloperAccess.IsDeveloper(l_ConnectionString, l_Dev), l_Dry);
+        string l_Done = Grant("zzdevuser1@test.invalid", "GRANT", true);
+        eSyncMate.Processor.Provisioning.DeveloperAccess.ClearCache();
+        Check("grant by e-mail: the user is a developer", l_Done.Contains("DONE: GRANT") && eSyncMate.Processor.Provisioning.DeveloperAccess.IsDeveloper(l_ConnectionString, l_Dev)
+            && Text($"SELECT Note FROM dbo.DeveloperUsers WHERE UserId = {l_Dev}") == "Task 00011 test", l_Done);
+        Check("grant again: nothing to do", !Grant("zzdevuser1", "GRANT", true).Contains("DONE") && Text($"SELECT COUNT(*) FROM dbo.DeveloperUsers WHERE UserId = {l_Dev}") == "1");
+        Check("an In-Active user is not granted", !Grant("zzdevuser2", "GRANT", true).Contains("DONE") && Text($"SELECT COUNT(*) FROM dbo.DeveloperUsers WHERE UserId = {l_Other}") == "0");
+        Check("an unknown user is refused", Grant("zz-nobody", "GRANT", true).Contains("REFUSED: no user"));
+        Check("a listed user who is no longer Active is no developer", Text($"INSERT INTO dbo.DeveloperUsers (UserId) VALUES ({l_Other}); SELECT 1") == "1"
+            && !eSyncMate.Processor.Provisioning.DeveloperAccess.IsDeveloper(l_ConnectionString, l_Other));
+        Text($"DELETE FROM dbo.DeveloperUsers WHERE UserId = {l_Other}; SELECT 1");
+
+        // the filter of the onboarding API
+        eSyncMate.Processor.Provisioning.DeveloperOnlyAttribute.ConnectionString = l_ConnectionString;
+        Microsoft.AspNetCore.Mvc.Filters.AuthorizationFilterContext Context(int? userId)
+        {
+            var l_Http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            if (userId != null)
+                l_Http.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[] { new System.Security.Claims.Claim("id", userId.Value.ToString()), new System.Security.Claims.Claim("roleName", "SuperAdmin") }, "Bearer"));
+            var l_Action = new Microsoft.AspNetCore.Mvc.ActionContext(l_Http, new Microsoft.AspNetCore.Routing.RouteData(), new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor());
+            return new Microsoft.AspNetCore.Mvc.Filters.AuthorizationFilterContext(l_Action, new List<Microsoft.AspNetCore.Mvc.Filters.IFilterMetadata>());
+        }
+        int? Status(Microsoft.AspNetCore.Mvc.Filters.AuthorizationFilterContext c) => (c.Result as Microsoft.AspNetCore.Mvc.ObjectResult)?.StatusCode;
+        var l_Filter = new eSyncMate.Processor.Provisioning.DeveloperOnlyAttribute();
+
+        var l_AsDeveloper = Context(l_Dev); l_Filter.OnAuthorization(l_AsDeveloper);
+        var l_AsAdmin = Context(l_Other); l_Filter.OnAuthorization(l_AsAdmin);
+        var l_Anonymous = Context(null); l_Filter.OnAuthorization(l_Anonymous);
+        Check("[DeveloperOnly]: the developer passes", l_AsDeveloper.Result == null);
+        Check("[DeveloperOnly]: a SuperAdmin who is not a developer gets 403", Status(l_AsAdmin) == 403);
+        Check("[DeveloperOnly]: no signed-in user gets 401", Status(l_Anonymous) == 401);
+
+        // the login token carries isDeveloper (the real token builder of AuthenticationController, with a test signing key)
+        string TokenClaim(int userId)
+        {
+            string l_KeyBefore = CommonUtils.JwtKey, l_IssuerBefore = CommonUtils.JwtIssuer;
+            try
+            {
+                CommonUtils.JwtKey = "zz-test-signing-key-for-the-token-check-0123456789"; CommonUtils.JwtIssuer = "zz-test";
+                CommonUtils.ConnectionString = l_ConnectionString;
+                var l_Auth = new eSyncMate.Processor.Controllers.AuthenticationController(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<eSyncMate.Processor.Controllers.AuthenticationController>.Instance);
+                var l_Method = typeof(eSyncMate.Processor.Controllers.AuthenticationController).GetMethod("GenerateJSONWebToken", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                string l_Token = (string)l_Method.Invoke(l_Auth, new object[] { new LoginModel { Id = userId, FirstName = "", LastName = "", Mobile = "", Email = "", Status = "Active", UserType = "", Company = "", CustomerName = "", UserID = "" }, 15 })!;
+                return new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(l_Token).Claims.FirstOrDefault(c => c.Type == "isDeveloper")?.Value ?? "(missing)";
+            }
+            finally { CommonUtils.JwtKey = l_KeyBefore; CommonUtils.JwtIssuer = l_IssuerBefore; }
+        }
+        eSyncMate.Processor.Provisioning.DeveloperAccess.ClearCache();
+        Check("login token: isDeveloper = true for the developer, false for anyone else", TokenClaim(l_Dev) == "true" && TokenClaim(l_Other) == "false", $"{TokenClaim(l_Dev)} / {TokenClaim(l_Other)}");
+
+        // the user API refuses to delete a developer
+        CommonUtils.ConnectionString = l_ConnectionString;
+        var l_Users = new eSyncMate.Processor.Controllers.UserController(Microsoft.Extensions.Logging.Abstractions.NullLogger<eSyncMate.Processor.Controllers.UserController>.Instance)
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+                { User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[] { new System.Security.Claims.Claim("id", "1") }, "Bearer")) } }
+        };
+        var l_Refused = await l_Users.DeleteUser(new DeleteUserModel { Id = l_Dev });
+        Check("deleteUser of a developer is refused (\"remove the role first\") and the user stays", l_Refused.Code != 200 && (l_Refused.Message ?? "").Contains("Developer role")
+            && Text($"SELECT Status FROM dbo.Users WHERE Id = {l_Dev}") == "Active", l_Refused.Message);
+
+        // remove: the API refuses at once (after the 30-second cache)
+        string l_Removed = Grant("zzdevuser1", "REMOVE", true);
+        Check("remove script: the row is gone", l_Removed.Contains("DONE: REMOVE") && Text($"SELECT COUNT(*) FROM dbo.DeveloperUsers WHERE UserId = {l_Dev}") == "0", l_Removed);
+        eSyncMate.Processor.Provisioning.DeveloperAccess.ClearCache();
+        var l_AfterRemove = Context(l_Dev); l_Filter.OnAuthorization(l_AfterRemove);
+        Check("... and the same token is refused (403) - no new login needed", Status(l_AfterRemove) == 403);
+        var l_Deleted = await l_Users.DeleteUser(new DeleteUserModel { Id = l_Dev });
+        Check("... now the user can be deleted", l_Deleted.Code == 200, l_Deleted.Message);
+    }
+    finally
+    {
+        eSyncMate.Processor.Provisioning.DeveloperOnlyAttribute.ConnectionString = null;
+        eSyncMate.Processor.Provisioning.DeveloperAccess.ClearCache();
+        Remove();
+    }
+
+    Check("the test users are removed again", Text("SELECT COUNT(*) FROM dbo.Users WHERE USERID LIKE 'zzdevuser%'") == "0" && Text("SELECT COUNT(*) FROM dbo.DeveloperUsers") == "0");
 }
 
 // ── Task 00011 [P4-06]: connection checks - every HTTP call goes to a fake handler (nothing reaches a marketplace or SPARS);

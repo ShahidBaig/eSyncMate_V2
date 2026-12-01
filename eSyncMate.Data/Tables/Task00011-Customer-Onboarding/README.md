@@ -52,6 +52,7 @@ All SQL scripts of this task go in this folder.
 | `OB_07_AmazonWarehouseMap_Default.sql` (+ `_Revert`) | P2-05 | Drops the default `'AMA1005'` of `AmazonWarehouseMap.CustomerID` (a row must name its customer). No row changed. The dry run doubles as the check. | Tested on dev inside a rolled-back transaction (the table does not exist on dev). Not at the client yet. Independent. |
 | `OB_08_Provisioning_Registry.sql` (+ `_Verify`, `_Revert`) | P4-01 | Creates ProvisionedCustomers, ProvisionedObjects, ProvisioningRuns (the onboarding engine's record of what it created / adopted, and its run log). Adds only. Revert refuses while the tables hold rows. | Applied on dev 2026-11-30 (dry run, apply, verify ALL OK, re-run, revert, apply again, refusal with rows). Not at the client. Independent. |
 | `OB_08_Onboarded_Customer_Check.sql` | P4-04 | Reads only. For one customer: registry entry, every owned object (row exists? status / job, connector stored encrypted?), rows NOT owned by onboarding, last 20 runs. | Tested on dev on a fresh demo customer: 36 of 36 "row exists", 0 not encrypted. |
+| `OB_09_Developer_Role.sql` (+ `_Verify`, `_Revert`) and `OB_09_Developer_Grant.sql` | P4-07 | Table DeveloperUsers (the Developer role, not a row of Roles); the grant script GRANT / REMOVE of one user by login or e-mail (dry run first; refuses unknown, ambiguous, not Active). | Applied on dev 2026-12-01 (full cycle, verify ALL OK); nobody granted yet. Independent. |
 
 Naming (sub-task numbers are the lead's):
 
@@ -538,4 +539,19 @@ copied connection is the live one.
 
 Note: in one test run the recorded SPARS token URL (it carries the SPARS key, as SPARS requires) was printed in the developer's
 own test output; the request went to the fake handler only, nothing was sent or stored. The test now prints paths only.
+
+## Stage 5 - P4-07 Developer role (2026-12-01)
+
+- Not a row of Roles (a user has ONE role there, and the Role / User screens and APIs change it): table `DeveloperUsers`,
+  changed only by `OB_09_Developer_Grant.sql`. A developer = listed AND Active.
+- `DeveloperAccess.IsDeveloper` (database, 30-second cache) and `[DeveloperOnly]` filter for the onboarding API (P4-08):
+  401 without a signed-in user, 403 for everyone else (also SuperAdmin / Admin). It asks the database, so a removed developer
+  is refused with the same token.
+- Login: claim `isDeveloper` (for the Onboarding menu, P5); a problem reading it never stops a login.
+- `api/User/deleteUser` refuses a developer ("remove the role first"); the role / user APIs never see the table.
+- Tests (17, two test users, removed afterwards): grant script dry run / grant by e-mail / again / In-Active / unknown,
+  a listed but In-Active user is no developer, filter 200 / 403 / 401, deleteUser refused then allowed after REMOVE, token
+  claim true / false (real token builder, test signing key). Browser: the app still signs in and loads data with the new API
+  (the token itself is not readable from the browser tool - by design).
+- To use onboarding on dev later: grant yourself with OB_09_Developer_Grant.sql (@User = your login, @Action = 'GRANT').
 
