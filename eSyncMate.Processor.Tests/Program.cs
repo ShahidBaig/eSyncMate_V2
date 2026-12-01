@@ -165,6 +165,7 @@ if (RunGroup("ReApplyTests")) ReApplyTests();
 if (RunGroup("AdoptTests")) AdoptTests();
 if (RunGroup("CheckTests")) await CheckTests();
 if (RunGroup("DeveloperTests")) await DeveloperTests();
+if (RunGroup("OnboardingApiTests")) await OnboardingApiTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -720,6 +721,171 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P4-08]: the onboarding API end to end on dev (customer ZZAPIKNOT, developer ZZDEVAPI; removed afterwards).
+//    Hangfire uses an IN-MEMORY storage with no server (jobs are recorded, never run); checks use the fake network. ──
+async Task OnboardingApiTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P4-08] Onboarding API (in-memory Hangfire, fake network) ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    const string l_Erp = "ZZAPIKNOT", l_Key = "zz-fake-mirakl-key-0123456789";
+    CommonUtils.ConnectionString = l_ConnectionString;
+    Hangfire.JobStorage.Current = new Hangfire.InMemory.InMemoryStorage();
+
+    string Text(string sql)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        l_Command.Parameters.AddWithValue("@erp", l_Erp);
+        l_Connection.Open();
+        return Convert.ToString(l_Command.ExecuteScalar()) ?? "";
+    }
+
+    void Remove()
+    {
+        Text(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+            DELETE FROM dbo.Notifications WHERE RouteId IN (SELECT Id FROM dbo.Routes WHERE CustomerName = @erp);
+            DELETE FROM dbo.FlowHistory WHERE FlowId IN (SELECT Id FROM dbo.Flows WHERE CustomerID = @erp);
+            DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
+            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
+            DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
+            DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+            DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;
+            DELETE D FROM dbo.DeveloperUsers D JOIN dbo.Users U ON U.Id = D.UserId WHERE U.USERID = 'zzdevapi'; DELETE FROM dbo.Users WHERE USERID = 'zzdevapi';");
+    }
+
+    List<string> RecurringJobsOf(IEnumerable<int> routeIds)
+    {
+        using var l_Storage = Hangfire.JobStorage.Current.GetConnection();
+        var l_Ids = routeIds.ToList();
+        return Hangfire.Storage.StorageConnectionExtensions.GetRecurringJobs(l_Storage).Select(j => j.Id).Where(id => l_Ids.Any(r => id.Contains($"[{r}]"))).ToList();
+    }
+
+    // the controller as the API runs it for a signed-in developer
+    var l_Controller = new eSyncMate.Processor.Controllers.OnboardingController(
+        Microsoft.Extensions.Logging.Abstractions.NullLogger<eSyncMate.Processor.Controllers.OnboardingController>.Instance,
+        new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["UseExternalProcess"] = "false" }).Build());
+
+    // a fake network for the checks: every answer OK
+    var l_Fake = new FakeHttp(request => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+    {
+        Content = new StringContent(request.RequestUri!.AbsolutePath.EndsWith("/api/account") ? "{\"shop_id\": 1, \"shop_name\": \"ZZ\"}"
+                                  : request.RequestUri!.AbsolutePath.EndsWith("/Get_Token") ? "{\"Token\": \"zz-spars-token\"}"
+                                  : "{\"Success\": true, \"Code\": 100, \"TotalPages\": 1, \"InventoryFeed\": []}")
+    }));
+    eSyncMate.Processor.Controllers.OnboardingController.CheckerFactory = () => new eSyncMate.Processor.Provisioning.ProvisioningChecker(l_ConnectionString, CommonUtils.EncryptionKey, null, l_Fake);
+
+    Remove();
+    try
+    {
+        int l_Developer = int.Parse(Text(@"DECLARE @id INT = (SELECT MAX(Id) + 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK));
+            INSERT INTO dbo.Users (Id, FirstName, LastName, Email, Mobile, Password, Status, CreatedDate, CreatedBy, UserType, Company, CustomerName, IsSetupAllowed, USERID, MFAEnabled, ThemePreference, MustChangePassword)
+            VALUES (@id, 'ZZ', 'Api', 'zzdevapi@test.invalid', '', 'x', 'Active', GETDATE(), 1, 'ADMIN', '', '', 1, 'zzdevapi', 0, 'light', 0);
+            INSERT INTO dbo.DeveloperUsers (UserId, Note) VALUES (@id, 'Task 00011 test'); SELECT @id;"));
+        l_Controller.ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+            { User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[] { new System.Security.Claims.Claim("id", l_Developer.ToString()) }, "Bearer")) } };
+
+        // the controller is protected and POST only
+        var l_Type = typeof(eSyncMate.Processor.Controllers.OnboardingController);
+        var l_Actions = l_Type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly);
+        Check("the controller has [DeveloperOnly] and [Authorize]; every action is POST", l_Type.GetCustomAttributes(typeof(eSyncMate.Processor.Provisioning.DeveloperOnlyAttribute), true).Length == 1
+            && l_Type.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true).Length == 1
+            && l_Actions.All(m => m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpPostAttribute), false).Length == 1), string.Join(", ", l_Actions.Select(m => m.Name)));
+
+        var l_Templates = l_Controller.Templates();
+        string l_TemplatesJson = Newtonsoft.Json.JsonConvert.SerializeObject(l_Templates.Data);
+        Check("templates: the eight marketplaces", l_Templates.Code == 200 && Newtonsoft.Json.Linq.JArray.Parse(l_TemplatesJson).Count == 8);
+
+        eSyncMate.Processor.Provisioning.ProvisioningRequest Request() => new()
+        {
+            TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Api Knot",
+            Values = new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = l_Key }, Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } }
+        };
+
+        var l_Plan = l_Controller.Plan(new() { Request = Request() });
+        Check($"plan: can be applied ({l_Plan.Message}), logged, no secret in the answer", l_Plan.Code == 200 && !Newtonsoft.Json.JsonConvert.SerializeObject(l_Plan).Contains(l_Key)
+            && Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND Action = 'Plan' AND Result = 'Success'") == "1");
+
+        var l_Apply = l_Controller.Apply(Request());
+        Check($"apply: the customer is created ({l_Apply.Message})", l_Apply.Code == 200);
+        Check("... and the answer holds no secret", !Newtonsoft.Json.JsonConvert.SerializeObject(l_Apply).Contains(l_Key));
+        var l_Objects = ((eSyncMate.Processor.Provisioning.ProvisioningApplyResult)l_Apply.Data!).Objects;
+        List<int> l_RouteIds = l_Objects.Where(o => o.Key.StartsWith("route.")).Select(o => o.Value).ToList();
+
+        Check("customers: lists it", Newtonsoft.Json.JsonConvert.SerializeObject(l_Controller.Customers().Data).Contains(l_Erp));
+        var l_Customer = Newtonsoft.Json.Linq.JObject.FromObject(l_Controller.Customer(new() { ERPCustomerID = l_Erp }).Data!);
+        Check("customer: every object with its row, no connector data", ((Newtonsoft.Json.Linq.JArray)l_Customer["Objects"]!).Count == l_Objects.Count
+            && ((Newtonsoft.Json.Linq.JArray)l_Customer["Objects"]!).All(o => (int)o["RowExists"]! == 1) && !l_Customer.ToString().Contains("ENC:"));
+
+        // activation needs a passed check
+        var l_Early = l_Controller.Activate(new() { ERPCustomerID = l_Erp });
+        Check("activate before any check: refused", l_Early.Code != 200 && l_Early.Message.Contains("connection checks first"), l_Early.Message);
+
+        // the database connectors get the dev connection (the copied one has the old dev password), then the checks pass
+        foreach (int l_Id in l_Objects.Where(o => o.Key.StartsWith("connector.")).Select(o => o.Value))
+        {
+            var l_Data = Newtonsoft.Json.Linq.JObject.Parse(eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Text($"SELECT Data FROM dbo.Connectors WHERE Id = {l_Id}"), CommonUtils.EncryptionKey)!);
+            if ((string?)l_Data["ConnectivityType"] != "SqlServer") continue;
+            l_Data["ConnectionString"] = l_ConnectionString;
+            Text($"UPDATE dbo.Connectors SET Data = '{eSyncMate.Processor.Helpers.EncryptionHelper.EncryptConnectorData(l_Data.ToString(Newtonsoft.Json.Formatting.None), CommonUtils.EncryptionKey)}' WHERE Id = {l_Id}");
+        }
+        var l_Check = await l_Controller.Check(new() { ERPCustomerID = l_Erp });
+        Check($"check: {l_Check.Message} (fake network, dev database)", l_Check.Code == 200, Newtonsoft.Json.JsonConvert.SerializeObject(l_Check.Data));
+
+        // activate all flows - the Flows screen's own code
+        var l_Activate = l_Controller.Activate(new() { ERPCustomerID = l_Erp });
+        Check($"activate: {l_Activate.Message}", l_Activate.Code == 200, l_Activate.Message);
+        Check("... every route Active with its job; flows and flow rows Active", Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp AND (Status <> 'Active' OR ISNULL(JobID, '') = '')") == "0"
+            && Text("SELECT COUNT(*) FROM dbo.Flows WHERE CustomerID = @erp AND Status <> 'Active'") == "0"
+            && Text("SELECT COUNT(*) FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp AND FD.Status <> 'Active'") == "0");
+        Check($"... Hangfire recurring jobs exist for the 8 routes (in memory: {RecurringJobsOf(l_RouteIds).Count})", RecurringJobsOf(l_RouteIds).Select(j => j.Substring(0, j.IndexOf(']') + 1)).Distinct().Count() == 8);
+        Check("... FlowHistory records the activation", int.Parse(Text("SELECT COUNT(*) FROM dbo.FlowHistory WHERE FlowId IN (SELECT Id FROM dbo.Flows WHERE CustomerID = @erp)")) >= 8);
+
+        // the Flows screen's own endpoint still works the same (it calls the moved code): one flow off
+        long l_FlowId = long.Parse(Text("SELECT TOP 1 Id FROM dbo.Flows WHERE CustomerID = @erp ORDER BY Id"));
+        var l_FlowsController = new eSyncMate.Processor.Controllers.FlowsController(
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<eSyncMate.Processor.Controllers.FlowsController>.Instance,
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()) { ControllerContext = l_Controller.ControllerContext };
+        var l_Model = new EditFlowDataModel { Id = l_FlowId, CustomerID = l_Erp, Title = Text($"SELECT Title FROM dbo.Flows WHERE Id = {l_FlowId}"), Description = "", Status = "In-Active", ModifiedBy = l_Developer,
+            FlowDetails = Text($"SELECT STRING_AGG(RouteId, ',') FROM dbo.FlowDetails WHERE FlowId = {l_FlowId} AND ISNULL(Status, '') <> 'DELETED'").Split(',').Select(r => new SaveFlowDetailsDataModel
+                { RouteId = int.Parse(r), Status = "In-Active", FrequencyType = "Minutely", RepeatCount = 15, StartDate = DateTime.Today, EndDate = DateTime.Today.AddYears(5) }).ToList() };
+        var l_Screen = await l_FlowsController.UpdateFlow(l_Model);
+        Check("Flows screen endpoint updateFlow (moved code): one flow In-Active, its routes In-Active without job", l_Screen.Code == 100
+            && Text($"SELECT COUNT(*) FROM dbo.Routes R JOIN dbo.FlowDetails FD ON FD.RouteId = R.Id WHERE FD.FlowId = {l_FlowId} AND (R.Status <> 'In-Active' OR ISNULL(R.JobID, '') <> '')") == "0", l_Screen.Message);
+
+        // deactivate everything
+        var l_Deactivate = l_Controller.Deactivate(new() { ERPCustomerID = l_Erp });
+        Check($"deactivate: {l_Deactivate.Message}", l_Deactivate.Code == 200);
+        Check("... every route In-Active without job, no recurring job left", Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp AND (Status <> 'In-Active' OR ISNULL(JobID, '') <> '')") == "0"
+            && RecurringJobsOf(l_RouteIds).Count == 0, string.Join(", ", RecurringJobsOf(l_RouteIds)));
+
+        // a test run of an In-Active route: queued (in memory, never run here), status unchanged
+        var l_TestRun = l_Controller.TestRun(new() { ERPCustomerID = l_Erp, RouteItemKey = "route.fullInventory" });
+        Check($"testRun: queued ({l_TestRun.Message})", l_TestRun.Code == 200 && Text($"SELECT Status FROM dbo.Routes WHERE Id = {l_Objects["route.fullInventory"]}") == "In-Active");
+        Check("testRun of a route of another customer is refused", l_Controller.TestRun(new() { ERPCustomerID = l_Erp, RouteId = 115 }).Code != 200);
+
+        // re-apply without secrets / adopt of an onboarded customer / runs
+        var l_Re = l_Controller.ReApply(new() { TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Api Knot", Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } } });
+        Check($"reapply without secrets: {l_Re.Message}", l_Re.Code == 200);
+        Check("adopt of an onboarded customer: refused", l_Controller.Adopt(Request()).Code != 200);
+        string l_Runs = Newtonsoft.Json.JsonConvert.SerializeObject(l_Controller.Runs(new() { ERPCustomerID = l_Erp }).Data);
+        Check("runs: every action is in the log, none holds the key", new[] { "\"Plan\"", "\"Apply\"", "\"Check\"", "\"Activate\"", "\"Deactivate\"", "\"TestRun\"", "\"ReApply\"", "\"Adopt\"" }.All(a => l_Runs.Contains(a))
+            && Text($"SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND (ISNULL(PlanJson, '') LIKE '%{l_Key}%' OR ISNULL(Summary, '') LIKE '%{l_Key}%')") == "0");
+    }
+    finally
+    {
+        eSyncMate.Processor.Controllers.OnboardingController.CheckerFactory = null;
+        eSyncMate.Processor.Provisioning.DeveloperAccess.ClearCache();
+        Remove();
+    }
+
+    Check("the test customer and developer are removed again", Text("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp") == "0" && Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp") == "0"
+        && Text("SELECT COUNT(*) FROM dbo.Users WHERE USERID = 'zzdevapi'") == "0");
 }
 
 // ── Task 00011 [P4-07]: Developer role (dev: test users ZZDEVUSER1 / 2, removed afterwards) ──

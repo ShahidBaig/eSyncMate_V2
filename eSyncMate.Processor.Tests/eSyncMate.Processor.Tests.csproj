@@ -16,4 +16,8 @@
     <ProjectReference Include="..\eSyncMate.Processor\eSyncMate.Processor.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Hangfire.InMemory" Version="0.10.4" />
+  </ItemGroup>
+
 </Project>

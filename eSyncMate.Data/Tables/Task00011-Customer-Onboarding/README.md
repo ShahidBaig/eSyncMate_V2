@@ -555,3 +555,31 @@ own test output; the request went to the fake handler only, nothing was sent or 
   (the token itself is not readable from the browser tool - by design).
 - To use onboarding on dev later: grant yourself with OB_09_Developer_Grant.sql (@User = your login, @Action = 'GRANT').
 
+## Stage 5 - P4-08 onboarding API (2026-12-01) - Stage 5 (M1) complete on dev
+
+`eSyncMate.Processor/Controllers/OnboardingController.cs` - `api/onboarding`, all POST, `[Authorize]` + `[DeveloperOnly]`:
+
+| Call | Body | Does |
+|---|---|---|
+| `templates` | - | the 8 templates: fields (secret fields without default), warehouses, routes, flows, checks |
+| `plan` | `{ request, adopt }` | the plan (logged as Plan) |
+| `apply` / `reapply` / `adopt` | the request | P4-03 / P4-04 / P4-05 |
+| `check` | `{ erpCustomerId }` | P4-06 connection checks |
+| `testRun` | `{ erpCustomerId, routeItemKey or routeId }` | one route of THIS customer once, also In-Active (RouteEngine.ExecuteTestRunWithNotification via Hangfire; bell notification) |
+| `activate` / `deactivate` | `{ erpCustomerId, flowItemKey (empty = all), force }` | the customer's flows On / Off - activation needs a passed `check` unless `force` (logged) |
+| `customers` / `customer` / `runs` | - / `{ erpCustomerId }` | registry list; objects with their rows (no connector data); run log |
+
+- Activation reuses the Flows screen's code: `FlowsController.UpdateFlow`'s body moved UNCHANGED into `FlowsManager.UpdateFlow`
+  (107 of 107 lines compared, only user id / logger / config passed in); the controller calls it. Success = code 100
+  (OperationCompleted), as the Flows screen checks.
+- Tests (24): the full flow through the controller on dev with Hangfire IN-MEMORY storage (no server - no job ever runs) and the
+  fake network for checks: templates, plan, apply, customers, customer, activate refused before a check, check, activate (8
+  recurring jobs, routes Active with JobID, FlowHistory), the Flows screen's updateFlow on the moved code, deactivate (no job
+  left), test run queued (route stays In-Active), another customer's route refused, re-apply, adopt refused, every action in
+  the run log without the key. 7 onboarding groups 156 PASS; golden unchanged.
+- Browser (demo customer ZZDEMO01, removed afterwards): Flows screen lists its 3 onboarded flows, the edit dialog shows the 4
+  routes with the template schedules, saving a description (In-Active) works through the moved code - routes stay In-Active
+  without job.
+- To use the API on dev: grant the Developer role (OB_09_Developer_Grant.sql). On dev, set ApplicationSettings
+  `Onboarding.PlatformDbConnectorId` (the copied DB connection of connector 23 has the old dev password; a re-apply copies it).
+

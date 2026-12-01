@@ -359,5 +359,13 @@ Analyse the lead's two documents and produce one final development plan for revi
 - **Dev DB**: OB_09 applied (full cycle), DeveloperUsers empty.
 - **Result**: 17 PASS, golden unchanged, dev clean; app signs in and loads with the new API.
 
+### Step 33: Stage 5 - P4-08 onboarding API (2026-12-01) - Stage 5 complete on dev
+- **Files**: `Controllers/OnboardingController.cs`, `Provisioning/ProvisioningFlows.cs`, `Managers/FlowsManager.cs` (UpdateFlow moved
+  from FlowsController unchanged), `Controllers/FlowsController.cs` (calls it); tests (24) with Hangfire.InMemory (test project only).
+- **Issue**: updateFlow answers 100 (OperationCompleted), not 200 - the helper first treated success as failure; fixed (same rule
+  as the Flows screen).
+- **Browser**: Flows screen on the demo customer, In-Active save only (no activation on the screen: real Hangfire jobs would run).
+- **Result**: 156 PASS (7 groups), golden unchanged, dev clean.
+
 ## Summary
 (fill at the end)
