@@ -395,3 +395,21 @@ Found and fixed while testing the plan with all eight templates:
 
 Tests: 32 (234 in total, all PASS); every template plans a new customer with only Create; golden unchanged.
 
+## Stage 5 - P4-03 apply (2026-12-01)
+
+`ProvisioningApplier.Apply(request, userNo)` (`eSyncMate.Processor/Provisioning/ProvisioningApplier.cs`):
+
+- Plans first; a plan with errors or a Conflict is not applied (run logged as Failed / Conflict).
+- ONE transaction for everything + application lock `eSyncMate.Onboarding` (two applies wait for each other). Ids of the tables
+  without IDENTITY (Customers, PartnerGroups, Connectors, Routes) = MAX(Id) + 1 under that lock.
+- Connectors saved encrypted (`ENC:`). Routes, flows and flow rows In-Active, no JobID, no Hangfire call. Registry rows
+  (customer + one per object with its content hash) in the same transaction.
+- Update (re-apply): never changes Status, schedule, dates or JobID; a blank secret keeps the stored value (MergeConnectorData).
+- Any failure rolls back everything; the run log keeps it.
+
+Tested on dev (test customers ZZKNOT01..03, removed afterwards; dev holds no test rows):
+a failure after 12 objects leaves nothing; a new Knot customer = 36 objects, 8 routes In-Active and all visible in VW_Routes,
+3 flows / 8 flow rows In-Active, ship node, every connector encrypted with the key inside; run log without the secret; plan
+again = 36 No change; apply again writes nothing; two applies at the same time both succeed with different ids; the existing
+KNO8068 is refused as Conflict. Test runner: `-- only Apply` runs one test group (the full run is heavy on memory).
+

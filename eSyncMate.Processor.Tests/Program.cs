@@ -39,6 +39,10 @@ if (args.Length > 0 && args[0].Equals("extract", StringComparison.OrdinalIgnoreC
     return 0;
 }
 
+// Task 00011 [P4-03]: "only <name> [<name> ...]" runs only the test groups whose name starts with one of the names (e.g. only Apply)
+string[] l_OnlyGroups = args.Length > 1 && args[0].Equals("only", StringComparison.OrdinalIgnoreCase) ? args.Skip(1).ToArray() : Array.Empty<string>();
+bool RunGroup(string name) => l_OnlyGroups.Length == 0 || l_OnlyGroups.Any(o => name.StartsWith(o, StringComparison.OrdinalIgnoreCase));
+
 // Task 00011 [P0-04]: "golden capture" / "golden compare" = baseline of the procedures on the dev database (mock orders, rolled back)
 if (args.Length > 0 && args[0].Equals("golden", StringComparison.OrdinalIgnoreCase))
 {
@@ -47,21 +51,22 @@ if (args.Length > 0 && args[0].Equals("golden", StringComparison.OrdinalIgnoreCa
     return Golden.Run(args.Length > 1 ? args[1] : "");
 }
 
-await AmazonTokenTests();
-MarketplaceTests();
-FeedTableTests();
-FieldMappingTests();
-SettingsAndPriceRuleTests();
-await TargetSellerTests();
-RouteLookupTests();
-TestRunTests();
-SmallFixTests();
-TemplateTests();
-ExtractorTests();
-ErpCommonTests();
-MarketplaceTemplateTests();
-RegistryTests();
-PlannerTests();
+if (RunGroup("AmazonTokenTests")) await AmazonTokenTests();
+if (RunGroup("MarketplaceTests")) MarketplaceTests();
+if (RunGroup("FeedTableTests")) FeedTableTests();
+if (RunGroup("FieldMappingTests")) FieldMappingTests();
+if (RunGroup("SettingsAndPriceRuleTests")) SettingsAndPriceRuleTests();
+if (RunGroup("TargetSellerTests")) await TargetSellerTests();
+if (RunGroup("RouteLookupTests")) RouteLookupTests();
+if (RunGroup("TestRunTests")) TestRunTests();
+if (RunGroup("SmallFixTests")) SmallFixTests();
+if (RunGroup("TemplateTests")) TemplateTests();
+if (RunGroup("ExtractorTests")) ExtractorTests();
+if (RunGroup("ErpCommonTests")) ErpCommonTests();
+if (RunGroup("MarketplaceTemplateTests")) MarketplaceTemplateTests();
+if (RunGroup("RegistryTests")) RegistryTests();
+if (RunGroup("PlannerTests")) PlannerTests();
+if (RunGroup("ApplyTests")) ApplyTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -617,6 +622,126 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P4-03]: apply (dev database: creates Knot test customers ZZKNOT01..03 and removes them again) ──
+void ApplyTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P4-03] Apply ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    const string l_FakeKey = "zz-test-mirakl-key-0123456789";
+    string[] l_TestCustomers = { "ZZKNOT01", "ZZKNOT02", "ZZKNOT03" };
+
+    eSyncMate.Processor.Provisioning.ProvisioningRequest Knot(string erp) => new()
+    {
+        TemplateKey = "knot", ERPCustomerID = erp, MarketplaceLabel = "ZZ Knot Test " + erp.Substring(6),
+        Values = new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = l_FakeKey },
+        Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } }
+    };
+
+    int Count(string sql, string erp)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        l_Command.Parameters.AddWithValue("@erp", erp);
+        l_Connection.Open();
+        return Convert.ToInt32(l_Command.ExecuteScalar());
+    }
+
+    // removes a TEST customer: only rows recorded for it in the registry, plus its rows by customer id (never another customer's)
+    void Remove(string erp)
+    {
+        if (!erp.StartsWith("ZZ")) throw new InvalidOperationException("only ZZ test customers are removed");
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(@"
+            DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+            DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
+            DELETE FROM dbo.Flows WHERE CustomerID = @erp;
+            DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.WalmartShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp;
+            DELETE FROM dbo.Routes WHERE CustomerName = @erp;
+            DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
+            DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp;
+            DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+            DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp;
+            DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;", l_Connection);
+        l_Command.Parameters.AddWithValue("@erp", erp);
+        l_Connection.Open();
+        l_Command.ExecuteNonQuery();
+    }
+
+    foreach (string l_Erp in l_TestCustomers) Remove(l_Erp);
+
+    try
+    {
+        // 1. a failure half-way leaves nothing behind
+        var l_Failing = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey);
+        int l_Written = 0;
+        l_Failing.AfterItem = item => { if (++l_Written == 12) throw new InvalidOperationException("forced test failure after 12 objects"); };
+        var l_Failed = l_Failing.Apply(Knot("ZZKNOT01"), 1);
+        Check("a failure after 12 objects: apply reports it", !l_Failed.Success && l_Failed.Message.Contains("forced test failure"), l_Failed.Message);
+        Check("... and nothing is left (customer, connectors, registry)", Count("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp", "ZZKNOT01") == 0
+            && Count("SELECT COUNT(*) FROM dbo.Connectors WHERE Name LIKE 'ZZ Knot Test 01 - %'", "ZZKNOT01") == 0
+            && Count("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp", "ZZKNOT01") == 0);
+        Check("... the run log keeps the failure", Count("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND Action = 'Apply' AND Result = 'Failed'", "ZZKNOT01") == 1);
+
+        // 2. apply for real
+        var l_Applier = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey);
+        var l_Result = l_Applier.Apply(Knot("ZZKNOT01"), 1);
+        Check($"apply of a new Knot customer succeeds ({l_Result.Plan.Summary})", l_Result.Success, l_Result.Message);
+        Check("... customer row with marketplace code KNOT", Count("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp AND MarketplaceCode = 'KNOT'", "ZZKNOT01") == 1);
+        Check("... 8 routes, all In-Active and without a Hangfire job", Count("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp", "ZZKNOT01") == 8
+            && Count("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp AND (Status <> 'In-Active' OR JobID IS NOT NULL)", "ZZKNOT01") == 0);
+        Check("... all 8 routes show on the Routes screen (VW_Routes joins parties, connectors, partner group, route type)",
+            Count("SELECT COUNT(*) FROM dbo.VW_Routes WHERE CustomerName = @erp", "ZZKNOT01") == 8);
+        Check("... 3 flows and 8 flow rows, all In-Active", Count("SELECT COUNT(*) FROM dbo.Flows WHERE CustomerID = @erp AND Status = 'In-Active'", "ZZKNOT01") == 3
+            && Count("SELECT COUNT(*) FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp AND FD.Status = 'In-Active'", "ZZKNOT01") == 8);
+        Check("... ship node L10 for the customer", Count("SELECT COUNT(*) FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp AND WHSID = 'L10' AND ShipNode = 'ZZ-L10'", "ZZKNOT01") == 1);
+        Check("... registry: the customer and one row per object", Count("SELECT COUNT(*) FROM dbo.ProvisionedObjects O JOIN dbo.ProvisionedCustomers C ON C.Id = O.ProvisionedCustomerId WHERE C.ERPCustomerID = @erp", "ZZKNOT01") == l_Result.Plan.Items.Count);
+
+        // connectors are stored encrypted; the secret is inside, not in clear text
+        int l_MiraklId = l_Result.Objects.Where(o => o.Key.StartsWith("connector.")).Select(o => o.Value).First(id =>
+        {
+            using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+            using var l_Command = new System.Data.SqlClient.SqlCommand("SELECT Data FROM dbo.Connectors WHERE Id = " + id, l_Connection);
+            l_Connection.Open();
+            return (eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Convert.ToString(l_Command.ExecuteScalar()) ?? "", CommonUtils.EncryptionKey) ?? "").Contains(l_FakeKey);
+        });
+        Check("... every connector is stored encrypted (ENC:) and the Mirakl key is inside", Count("SELECT COUNT(*) FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id JOIN dbo.ProvisionedCustomers P ON P.Id = O.ProvisionedCustomerId WHERE P.ERPCustomerID = @erp AND C.Data NOT LIKE 'ENC:%'", "ZZKNOT01") == 0 && l_MiraklId > 0);
+        Check("... the run log holds the plan without the secret", Count($"SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND Result = 'Success' AND PlanJson NOT LIKE '%{l_FakeKey}%'", "ZZKNOT01") == 1);
+
+        // 3. plan again = No change; apply again changes nothing
+        var l_Again = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey).Plan(Knot("ZZKNOT01"));
+        Check($"plan again after the apply: everything is No change ({l_Again.Summary})", l_Again.Items.All(i => i.Action == "No change") && l_Again.Registered == "Provisioned");
+        int l_RoutesBefore = Count("SELECT COUNT(*) FROM dbo.Routes", "");
+        var l_Second = l_Applier.Apply(Knot("ZZKNOT01"), 1);
+        Check("apply again: succeeds and writes no new row", l_Second.Success && Count("SELECT COUNT(*) FROM dbo.Routes", "") == l_RoutesBefore, l_Second.Message);
+
+        // 4. two applies at the same time do not collide (Ids under the application lock)
+        var l_Tasks = new[] { "ZZKNOT02", "ZZKNOT03" }.Select(erp => Task.Run(() => new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Apply(Knot(erp), 1))).ToArray();
+        Task.WaitAll(l_Tasks);
+        Check("two parallel applies both succeed", l_Tasks.All(x => x.Result.Success), string.Join(" | ", l_Tasks.Select(x => x.Result.Message)));
+        Check("... with different route and connector ids", l_Tasks[0].Result.Objects.Where(o => o.Key.StartsWith("route.") || o.Key.StartsWith("connector.")).Select(o => o.Value)
+            .Intersect(l_Tasks[1].Result.Objects.Where(o => o.Key.StartsWith("route.") || o.Key.StartsWith("connector.")).Select(o => o.Value)).Count() == 0);
+
+        // 5. a plan with conflicts is refused and logged
+        var l_Conflict = l_Applier.Apply(new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = "knot", ERPCustomerID = "KNO8068", MarketplaceLabel = "Knot",
+            Values = new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = l_FakeKey }, Warehouses = { new() { WHSID = "L10", Target = "x" } } }, 1);
+        Check("apply for the existing KNO8068 (not onboarded) is refused as Conflict", !l_Conflict.Success && Count("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE Id = " + l_Conflict.RunId + " AND Result = 'Conflict'", "") == 1, l_Conflict.Message);
+        using (var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString))
+        using (var l_Command = new System.Data.SqlClient.SqlCommand("DELETE FROM dbo.ProvisioningRuns WHERE Id = " + l_Conflict.RunId, l_Connection)) { l_Connection.Open(); l_Command.ExecuteNonQuery(); }
+    }
+    finally
+    {
+        foreach (string l_Erp in l_TestCustomers) Remove(l_Erp);
+    }
+
+    Check("the test customers are removed again", l_TestCustomers.All(erp => Count("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp", erp) == 0
+        && Count("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp", erp) == 0 && Count("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp", erp) == 0));
 }
 
 // ── Task 00011 [P4-02]: plan (dev database, reads only) ──

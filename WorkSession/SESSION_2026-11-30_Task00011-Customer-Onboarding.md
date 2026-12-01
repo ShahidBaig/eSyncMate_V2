@@ -312,5 +312,10 @@ Analyse the lead's two documents and produce one final development plan for revi
   name too; extractor tests ignore the old names of drafts.
 - **Result**: 234 checks PASS, golden unchanged. Nothing written to the database by a plan.
 
+### Step 27: Stage 5 - P4-03 apply (2026-12-01)
+- **Files**: `ProvisioningApplier.cs`; tests (18) + runner option `only <group>`.
+- **Issue**: the first full background run was stopped by Claude Code (computer low on memory) before the apply tests; nothing
+  was left on dev. Re-run with `-- only Apply`: 18 PASS; golden unchanged; dev has no ZZ test rows, registry empty.
+
 ## Summary
 (fill at the end)
