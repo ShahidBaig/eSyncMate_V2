@@ -16,8 +16,9 @@ window, one customer at a time. Nothing in this runbook activates, deactivates o
 
 ## 1. Order and what the plan should show
 
-The order is the plan's. The counts are the dev rehearsal; small differences at the client are possible (dev is a copy from
-an earlier date) - read every Create and every Extra before adopting.
+The order is the plan's. The counts are the dev rehearsal. **Dev is older than the client** (client export of 2026-11-30:
+AMA1006 has 3 flows at the client but none on dev, WAL4001MP 12 routes instead of 8), so the plans at the client WILL differ -
+read every Create, Extra and Conflict before adopting, and send the plan to the developer when it differs from this table.
 
 | # | Customer | Template | Label | Matched | Create | Extra (left alone) |
 |---|---|---|---|---|---|---|
@@ -31,6 +32,7 @@ an earlier date) - read every Create and every Extra before adopting.
 | 8 | AMA1005 | amazon | Amazon | 53 | - | route 87 "Amazon - Upload Inventory" |
 | 9 | AMA1006 | amazon | Amazon MWA | 42 | 11: the 3 flows (Inventory Sync, Order Processing, Shipment & ASN) and their 8 flow rows | - |
 | 10 | MOR4778 | amazon | (check) | - | - | not on dev: plan it at the client and send me the result before adopting |
+| 10b | AMA1000 | amazon | (check) | - | - | not on dev (Amazon Pacific Rugs, 8 routes / 3 flows at the client): plan it at the client and send me the result before adopting |
 | 11 | TAR6266P | target | Target | 94 | 1: flow row "Products Creation / Sync Products To Catalog Prices" | route 24 "Target - Upload Inventory" |
 | 12 | TAR6266PAH | target | Target SEI | 94 | 1: the same for Target SEI | route 63 "Target SEI - Upload Inventory" |
 

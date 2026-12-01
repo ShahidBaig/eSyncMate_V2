@@ -3,7 +3,8 @@
 
    For a customer made by the wizard (Mode 'Provisioned') that turned out wrong BEFORE it went live: deletes every row
    onboarding created for it (customer, partner groups, connectors, routes, flows, flow rows, ship nodes, settings),
-   what its test runs left (RouteLog, RouteData, Notifications, FlowHistory, feed batches) and the registry entry.
+   what its runs left (RouteLog, RouteData, Notifications, FlowHistory, feed batches), its two inventory feed tables
+   (SCSInventoryFeedData_<id>, SCSInventoryFeed_<id>_Log - the feed view is rebuilt without them) and the registry entry.
    The history (ProvisioningRuns) is kept, unlinked.
 
    It REFUSES when:
@@ -110,6 +111,16 @@ IF OBJECT_ID('dbo.AmazonWarehouseMap') IS NOT NULL
     EXEC sys.sp_executesql N'DELETE FROM dbo.AmazonWarehouseMap WHERE ID IN (SELECT ObjectId FROM dbo.ProvisionedObjects
                                  WHERE ProvisionedCustomerId = @pc AND Origin = ''Created'' AND ObjectTable = ''AmazonWarehouseMap'')', N'@pc INT', @pc = @pc;
 DELETE FROM dbo.Customers           WHERE Id IN (SELECT ObjectId FROM @Created WHERE ObjectTable = 'Customers');
+
+-- the customer's two inventory feed tables (made by onboarding with the customer) and the feed view without them
+DECLARE @FeedTables NVARCHAR(MAX) = N'';
+SELECT @FeedTables = @FeedTables + N'DROP TABLE dbo.' + QUOTENAME(t.name) + N'; '
+FROM sys.tables t WHERE t.name IN (N'SCSInventoryFeedData_' + @ERPCustomerID, N'SCSInventoryFeed_' + @ERPCustomerID + N'_Log');
+IF @FeedTables <> N''
+BEGIN
+    EXEC sys.sp_executesql @FeedTables;
+    IF OBJECT_ID('dbo.Sp_RebuildAllFeedDataView', 'P') IS NOT NULL EXEC dbo.Sp_RebuildAllFeedDataView @p_Silent = 1;
+END
 
 -- the registry entry; the history stays (unlinked)
 DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;

@@ -482,3 +482,23 @@ Analyse the lead's two documents and produce one final development plan for revi
 - History: icon + colour per action (Plan, Apply, Re-apply, Adopt, Check, Run now, Activate, Deactivate); "TestRun" shows as
   "Run now"; the API summary now reads "Run now: ... queued" (was "Test run of"). Lookups in maps, no template functions.
 - Browser-checked on ZZTEST01 (Route filter -> 8 of 8; history icons). OnboardingApi + CustomerPage tests pass.
+
+### Step 46: final client release folder + rehearsal (user: one folder of scripts to execute at the client; release not now - go live direct, no UAT) (2026-12-01)
+- `ClientRelease/` (built by `tools/build_release.py`, never edited by hand): Step00 pre-flight -> Step01..09 (apply / verify /
+  revert per step) -> Step10 optional platform settings -> Step11 post-release check; Tools_After_Release (OB_08 check, OB_10,
+  OB_11); README = Release_RunSheet.md (order, what to see, deploy order, smoke test, rollback); MANIFEST.md with SHA-256.
+  Test `ReleaseFolder`: every copy equals its source, every OB script is in, nothing extra.
+- New: OB_00_PreFlight_Check (generated from the templates: 54 route types, 9 connector types, 9 maps, 10 procedures; base
+  tables; SQL version / compatibility >= 130; last full backup; customers unknown to OB_01), OB_12_Onboarding_Platform_Settings
+  (optional), OB_99_PostRelease_Check.
+- Audit: no new ship-node tables (existing ones used; Marketplaces.ShipNodeTable only names them); per-customer data of the new
+  tables is filled by the scripts themselves; all 13 client customers (export 2026-11-30) are in OB_01 (AMA1000 and MOR4778
+  only at the client - added AMA1000 to the Stage 7 runbook; dev is older than the client).
+- Rehearsal on dev in release order (dry run -> apply -> verify, twice) - found and fixed:
+  1. **Customers made by onboarding got NO inventory feed tables** (Sp_EnsureCustomerFeedTables was never called) -> first
+     inventory feed of a new customer would fail at go-live. Apply / re-apply of a provisioned customer now runs it in the same
+     transaction; OB_11 drops the two tables and rebuilds the view; tests assert both; ZZTEST01 got its tables.
+  2. OB_06 stopped on a NEW Michaels customer (old fixed list vs marketplace rule): guard limited to the 13 customers the old rule
+     knew; new customers "follow their marketplace" (verify the same).
+  3. OB_08 from scratch tested in a throw-away database (created, verified ALL OK, dropped); plan wording on a fresh database.
+- Full suite (4 batches) ALL PASSED; golden NO DIFFERENCES; dev clean (only ZZTEST01 and its feed tables).

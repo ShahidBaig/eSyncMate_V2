@@ -55,7 +55,8 @@ ORDER BY N.CustomerID;
 SELECT C.ERPCustomerID, C.MarketplaceCode, M.AutoApprovePrices AS MarketplaceFlag,
        CASE WHEN C.ERPCustomerID IN ('MAC0149M', 'LOW2221MP', 'MIC1300MP', 'KNO8068') THEN 'auto-approve' ELSE 'normal' END AS OldRule,
        CASE WHEN M.AutoApprovePrices = 1 THEN 'auto-approve' ELSE 'normal' END AS RuleNow,
-       CASE WHEN (CASE WHEN C.ERPCustomerID IN ('MAC0149M', 'LOW2221MP', 'MIC1300MP', 'KNO8068') THEN 1 ELSE 0 END) = ISNULL(M.AutoApprovePrices, 0) THEN 'OK' ELSE 'DIFFERENT' END AS [Check]
+       CASE WHEN C.ERPCustomerID NOT IN ('AMA1005', 'AMA1000', 'AMA1006', 'MOR4778', 'WAL4001MP', 'WAL4001MPCA', 'TAR6266P', 'TAR6266PAH', 'LOW2221MP', 'KNO8068', 'MAC0149M', 'MIC1300MP', 'WKE1000') THEN 'OK (new customer: marketplace rule)'
+            WHEN (CASE WHEN C.ERPCustomerID IN ('MAC0149M', 'LOW2221MP', 'MIC1300MP', 'KNO8068') THEN 1 ELSE 0 END) = ISNULL(M.AutoApprovePrices, 0) THEN 'OK' ELSE 'DIFFERENT' END AS [Check]
 FROM dbo.Customers C WITH (NOLOCK)
     LEFT JOIN dbo.Marketplaces M ON M.Code = C.MarketplaceCode
 WHERE C.ERPCustomerID NOT IN ('eSyncMate', 'SPARS Customer')

@@ -291,7 +291,7 @@ if (args.Length > 1 && args[0].Equals("demo", StringComparison.OrdinalIgnoreCase
         DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
         DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
         DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
-        DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+        DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DECLARE @ft NVARCHAR(MAX) = N''; SELECT @ft = @ft + N'DROP TABLE dbo.' + QUOTENAME(t.name) + N'; ' FROM sys.tables t WHERE t.name IN (N'SCSInventoryFeedData_' + @erp, N'SCSInventoryFeed_' + @erp + N'_Log'); IF @ft <> N'' BEGIN EXEC sys.sp_executesql @ft; IF OBJECT_ID('dbo.Sp_RebuildAllFeedDataView', 'P') IS NOT NULL EXEC dbo.Sp_RebuildAllFeedDataView @p_Silent = 1; END DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
         DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;
         SELECT (SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp) + (SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp);", l_Connection);
     l_Connection.Open();
@@ -353,6 +353,7 @@ if (RunGroup("OnboardingApiTests")) await OnboardingApiTests();
 if (RunGroup("CustomerPageTests")) CustomerPageTests();
 if (RunGroup("AdoptLiveTests")) AdoptLiveTests();
 if (RunGroup("RemoveProvisionedTests")) RemoveProvisionedTests();
+if (RunGroup("ReleaseFolderTests")) ReleaseFolderTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -910,6 +911,35 @@ void TestRunTests()
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
 }
 
+// ── Task 00011 [P7]: the client release folder is an exact copy of the task-folder scripts (tools/build_release.py) ──
+void ReleaseFolderTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P7] Client release folder ==");
+
+    string l_Task = Golden.TaskFolder();
+    string l_Release = Path.Combine(l_Task, "ClientRelease");
+    Check("ClientRelease folder exists (python tools/build_release.py)", Directory.Exists(l_Release));
+    if (!Directory.Exists(l_Release)) return;
+
+    string Sha(string file) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))).ToLowerInvariant();
+
+    var l_Rows = File.ReadAllLines(Path.Combine(l_Release, "MANIFEST.md"))
+        .Select(l => System.Text.RegularExpressions.Regex.Match(l, @"^\| (.+?) \| (.+?) \| `([0-9a-f]{64})` \|$")).Where(m => m.Success).ToList();
+    var l_Wrong = l_Rows.Where(m => !File.Exists(Path.Combine(l_Release, m.Groups[1].Value)) || !File.Exists(Path.Combine(l_Task, m.Groups[2].Value))
+                                  || Sha(Path.Combine(l_Release, m.Groups[1].Value)) != m.Groups[3].Value
+                                  || Sha(Path.Combine(l_Task, m.Groups[2].Value)) != m.Groups[3].Value).Select(m => m.Groups[1].Value).ToList();
+    Check($"every release file equals its source ({l_Rows.Count} files)", l_Rows.Count > 0 && l_Wrong.Count == 0, "rebuild: python tools/build_release.py | differs: " + string.Join(", ", l_Wrong));
+
+    var l_InRelease = l_Rows.Select(m => m.Groups[2].Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var l_Missing = Directory.GetFiles(l_Task, "OB_*.sql").Select(Path.GetFileName).Where(f => f != "OB_00_Export_Live_Config.sql" && !l_InRelease.Contains(f!)).ToList();
+    Check("every OB script of the task folder is in the release", l_Missing.Count == 0, string.Join(", ", l_Missing));
+
+    var l_Extra = Directory.GetFiles(l_Release, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(l_Release, f).Replace(Path.DirectorySeparatorChar, '/'))
+        .Where(f => f != "MANIFEST.md" && !l_Rows.Any(m => m.Groups[1].Value == f)).ToList();
+    Check("no file in the release folder that the manifest does not list", l_Extra.Count == 0, string.Join(", ", l_Extra));
+}
+
 // ── Task 00011 [P7]: OB_11 removes a customer the wizard made (rollback of a new customer) - dev: ZZREMOVE01 ──
 void RemoveProvisionedTests()
 {
@@ -957,6 +987,9 @@ void RemoveProvisionedTests()
     l_Request.Warehouses.Add(new() { WHSID = "L10", Target = "ZZ-L10" });
     var l_Made = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Apply(l_Request, 1);
     Check("customer made by the wizard engine", l_Made.Success, l_Made.Message);
+    Check("... with its two inventory feed tables, read by the feed view (Sp_EnsureCustomerFeedTables in the apply)",
+        Text("SELECT COUNT(*) FROM sys.tables WHERE name IN ('SCSInventoryFeedData_ZZREMOVE01', 'SCSInventoryFeed_ZZREMOVE01_Log')") == "2"
+        && Text("SELECT COUNT(*) FROM sys.sql_expression_dependencies WHERE referencing_id = OBJECT_ID('dbo.VW_AllSCSInventoryFeedData') AND referenced_entity_name = 'SCSInventoryFeedData_ZZREMOVE01'") == "1");
     int l_RouteId = l_Made.Objects["route.knotGetOrders"];
     Text($"INSERT INTO dbo.RouteLog (RouteId, Type, Message, Details, CreatedDate, CreatedBy) VALUES ({l_RouteId}, 6, 'ZZ test run', '', GETDATE(), 1); SELECT 1;");
     string l_Before = Count();
@@ -969,6 +1002,9 @@ void RemoveProvisionedTests()
     Check($"removed: customer / routes / connectors / flows / ship nodes / settings / partner groups / registry / logs {l_Before} -> {Count()}",
         l_Removed.Contains("REMOVED") && Count() == "0/0/0/0/0/0/0/0/0", l_Removed);
     Check("the history is kept, unlinked", Convert.ToInt32(Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND ProvisionedCustomerId IS NULL")) > 0);
+    Check("... its feed tables are dropped and the feed view still works without them",
+        Text("SELECT COUNT(*) FROM sys.tables WHERE name IN ('SCSInventoryFeedData_ZZREMOVE01', 'SCSInventoryFeed_ZZREMOVE01_Log')") == "0"
+        && Text("SELECT COUNT(*) FROM (SELECT TOP 1 Id FROM dbo.VW_AllSCSInventoryFeedData) X") != "");
     Text("DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; SELECT 1;");
 }
 
@@ -1000,7 +1036,7 @@ void AdoptLiveTests()
         DELETE FROM dbo.Routes WHERE CustomerName = @erp;
         DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
         DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
-        DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+        DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DECLARE @ft NVARCHAR(MAX) = N''; SELECT @ft = @ft + N'DROP TABLE dbo.' + QUOTENAME(t.name) + N'; ' FROM sys.tables t WHERE t.name IN (N'SCSInventoryFeedData_' + @erp, N'SCSInventoryFeed_' + @erp + N'_Log'); IF @ft <> N'' BEGIN EXEC sys.sp_executesql @ft; IF OBJECT_ID('dbo.Sp_RebuildAllFeedDataView', 'P') IS NOT NULL EXEC dbo.Sp_RebuildAllFeedDataView @p_Silent = 1; END DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
         DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc; SELECT 1;");
 
     Remove();
@@ -1112,7 +1148,7 @@ void CustomerPageTests()
         DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
         DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
         DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
-        DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+        DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DECLARE @ft NVARCHAR(MAX) = N''; SELECT @ft = @ft + N'DROP TABLE dbo.' + QUOTENAME(t.name) + N'; ' FROM sys.tables t WHERE t.name IN (N'SCSInventoryFeedData_' + @erp, N'SCSInventoryFeed_' + @erp + N'_Log'); IF @ft <> N'' BEGIN EXEC sys.sp_executesql @ft; IF OBJECT_ID('dbo.Sp_RebuildAllFeedDataView', 'P') IS NOT NULL EXEC dbo.Sp_RebuildAllFeedDataView @p_Silent = 1; END DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
         DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc; SELECT 1;");
 
     Remove();
@@ -1197,7 +1233,7 @@ async Task OnboardingApiTests()
             DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
             DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
             DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
-            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DECLARE @ft NVARCHAR(MAX) = N''; SELECT @ft = @ft + N'DROP TABLE dbo.' + QUOTENAME(t.name) + N'; ' FROM sys.tables t WHERE t.name IN (N'SCSInventoryFeedData_' + @erp, N'SCSInventoryFeed_' + @erp + N'_Log'); IF @ft <> N'' BEGIN EXEC sys.sp_executesql @ft; IF OBJECT_ID('dbo.Sp_RebuildAllFeedDataView', 'P') IS NOT NULL EXEC dbo.Sp_RebuildAllFeedDataView @p_Silent = 1; END DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
             DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;
             DELETE D FROM dbo.DeveloperUsers D JOIN dbo.Users U ON U.Id = D.UserId WHERE U.USERID = 'zzdevapi'; DELETE FROM dbo.Users WHERE USERID = 'zzdevapi';");
     }
@@ -1512,7 +1548,7 @@ async Task CheckTests()
             DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
             DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
             DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
-            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DECLARE @ft NVARCHAR(MAX) = N''; SELECT @ft = @ft + N'DROP TABLE dbo.' + QUOTENAME(t.name) + N'; ' FROM sys.tables t WHERE t.name IN (N'SCSInventoryFeedData_' + @erp, N'SCSInventoryFeed_' + @erp + N'_Log'); IF @ft <> N'' BEGIN EXEC sys.sp_executesql @ft; IF OBJECT_ID('dbo.Sp_RebuildAllFeedDataView', 'P') IS NOT NULL EXEC dbo.Sp_RebuildAllFeedDataView @p_Silent = 1; END DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
             DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;", erp);
     }
 
@@ -1688,7 +1724,7 @@ void AdoptTests()
             DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
             DELETE FROM dbo.Connectors WHERE Name LIKE 'ZZ Knot Test 01%' OR Name LIKE 'ZZ legacy%';
             DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
-            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DECLARE @ft NVARCHAR(MAX) = N''; SELECT @ft = @ft + N'DROP TABLE dbo.' + QUOTENAME(t.name) + N'; ' FROM sys.tables t WHERE t.name IN (N'SCSInventoryFeedData_' + @erp, N'SCSInventoryFeed_' + @erp + N'_Log'); IF @ft <> N'' BEGIN EXEC sys.sp_executesql @ft; IF OBJECT_ID('dbo.Sp_RebuildAllFeedDataView', 'P') IS NOT NULL EXEC dbo.Sp_RebuildAllFeedDataView @p_Silent = 1; END DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
             DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID IN (@erp, 'ZZNOBODY'); DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;");
     }
 
@@ -1844,7 +1880,7 @@ void ReApplyTests()
             DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
             DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
             DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
-            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DECLARE @ft NVARCHAR(MAX) = N''; SELECT @ft = @ft + N'DROP TABLE dbo.' + QUOTENAME(t.name) + N'; ' FROM sys.tables t WHERE t.name IN (N'SCSInventoryFeedData_' + @erp, N'SCSInventoryFeed_' + @erp + N'_Log'); IF @ft <> N'' BEGIN EXEC sys.sp_executesql @ft; IF OBJECT_ID('dbo.Sp_RebuildAllFeedDataView', 'P') IS NOT NULL EXEC dbo.Sp_RebuildAllFeedDataView @p_Silent = 1; END DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
             DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID IN (@erp, 'ZZKNOT09'); DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;");
     }
 
@@ -2037,7 +2073,7 @@ void ApplyTests()
             DELETE FROM dbo.Routes WHERE CustomerName = @erp;
             DELETE C FROM dbo.Connectors C JOIN dbo.ProvisionedObjects O ON O.ObjectTable = 'Connectors' AND O.ObjectId = C.Id WHERE O.ProvisionedCustomerId = @pc;
             DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
-            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DECLARE @ft NVARCHAR(MAX) = N''; SELECT @ft = @ft + N'DROP TABLE dbo.' + QUOTENAME(t.name) + N'; ' FROM sys.tables t WHERE t.name IN (N'SCSInventoryFeedData_' + @erp, N'SCSInventoryFeed_' + @erp + N'_Log'); IF @ft <> N'' BEGIN EXEC sys.sp_executesql @ft; IF OBJECT_ID('dbo.Sp_RebuildAllFeedDataView', 'P') IS NOT NULL EXEC dbo.Sp_RebuildAllFeedDataView @p_Silent = 1; END
             DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
             DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp;
             DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;", l_Connection);

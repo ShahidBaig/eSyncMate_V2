@@ -156,6 +156,17 @@ namespace eSyncMate.Processor.Provisioning
                     AfterItem?.Invoke(l_Item);
                 }
 
+                // Task 00011 [P7]: a customer onboarding made gets its two inventory feed tables (SCSInventoryFeedData_<id>,
+                // SCSInventoryFeed_<id>_Log) and its place in the feed view - before, somebody created them by hand. Same
+                // transaction: no customer without tables. An adopted customer keeps what it has (never changed).
+                bool l_Provisioned = action == "Apply" || (action == "ReApply" && l_Existing?.Mode != ProvisionedCustomer.ModeAdopted);
+                if (l_Provisioned)
+                {
+                    if (Scalar<object>(l_Connection, l_Transaction, "SELECT OBJECT_ID('dbo.Sp_EnsureCustomerFeedTables', 'P')") is null or DBNull)
+                        throw new InvalidOperationException("Procedure Sp_EnsureCustomerFeedTables is missing (OB_04_CustomerFeedTables.sql).");
+                    Exec(l_Connection, l_Transaction, "EXEC dbo.Sp_EnsureCustomerFeedTables @p_CustomerID = @erp", ("@erp", l_Plan.ERPCustomerID));
+                }
+
                 l_Transaction.Commit();
 
                 l_Result.Objects = l_Ids;

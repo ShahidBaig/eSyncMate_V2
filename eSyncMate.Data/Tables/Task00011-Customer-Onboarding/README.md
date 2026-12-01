@@ -729,3 +729,10 @@ New / fixed while writing them:
 
 Still open by the plan: remove the old SP_OrdersData customer branches and the fallback setting **after one stable release**
 at the client (not before).
+
+## Client release folder (2026-12-01)
+
+`ClientRelease/` holds every database script the client runs, in order (Step00 pre-flight ... Step11 post-release check), with
+`README.md` = the run sheet and `MANIFEST.md` (SHA-256 per file). It is BUILT, never edited: change the task-folder script,
+then `python tools/build_release.py`; the test `ReleaseFolder` fails when a copy differs. Rehearsed on dev in release order.
+Not released yet: go-live directly (no UAT) when the team decides.

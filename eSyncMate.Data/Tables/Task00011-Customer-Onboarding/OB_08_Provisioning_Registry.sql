@@ -40,7 +40,7 @@ DECLARE @HasValues    BIT = CASE WHEN COL_LENGTH('dbo.ProvisionedCustomers', 'Fi
 SELECT 'Plan' AS Step, 'Table ProvisionedCustomers' AS [Object], CASE WHEN @HasCustomers = 1 THEN 'already there' ELSE 'will be created' END AS [Plan]
 UNION ALL SELECT 'Plan', 'Table ProvisionedObjects', CASE WHEN @HasObjects = 1 THEN 'already there' ELSE 'will be created' END
 UNION ALL SELECT 'Plan', 'Table ProvisioningRuns',   CASE WHEN @HasRuns = 1 THEN 'already there' ELSE 'will be created' END
-UNION ALL SELECT 'Plan', 'Column ProvisionedCustomers.FieldValues', CASE WHEN @HasValues = 1 THEN 'already there' ELSE 'will be added' END;
+UNION ALL SELECT 'Plan', 'Column ProvisionedCustomers.FieldValues', CASE WHEN @HasValues = 1 THEN 'already there' WHEN @HasCustomers = 0 THEN 'created with the table' ELSE 'will be added' END;
 
 IF @Apply = 0
 BEGIN

@@ -69,11 +69,16 @@ FROM @Seller S
     LEFT JOIN @ExistingSettings E ON E.CustomerID = S.CustomerID
 ORDER BY S.CustomerID;
 
--- price rule: every customer, old rule (fixed list) against new rule (marketplace flag)
+-- price rule: old rule (fixed list) against new rule (marketplace flag) for the customers that existed when the old rule was
+-- written (the 13 customers of OB_01). A customer added later (e.g. by onboarding) simply follows its marketplace - not a change.
+DECLARE @KnownCustomers TABLE (ERPCustomerID VARCHAR(50) PRIMARY KEY);
+INSERT INTO @KnownCustomers SELECT v FROM (VALUES ('AMA1005'), ('AMA1000'), ('AMA1006'), ('MOR4778'), ('WAL4001MP'), ('WAL4001MPCA'), ('TAR6266P'), ('TAR6266PAH'), ('LOW2221MP'), ('KNO8068'), ('MAC0149M'), ('MIC1300MP'), ('WKE1000')) X(v);
+
 SELECT 'Plan 3 - price auto-approve' AS Step, C.ERPCustomerID, C.MarketplaceCode,
        CASE WHEN C.ERPCustomerID IN ('MAC0149M', 'LOW2221MP', 'MIC1300MP', 'KNO8068') THEN 'auto-approve' ELSE 'normal' END AS RuleToday,
        CASE WHEN A.Code IS NOT NULL THEN 'auto-approve' ELSE 'normal' END AS RuleAfter,
-       CASE WHEN (CASE WHEN C.ERPCustomerID IN ('MAC0149M', 'LOW2221MP', 'MIC1300MP', 'KNO8068') THEN 1 ELSE 0 END) = (CASE WHEN A.Code IS NOT NULL THEN 1 ELSE 0 END)
+       CASE WHEN C.ERPCustomerID NOT IN (SELECT ERPCustomerID FROM @KnownCustomers) THEN 'OK - new customer, follows its marketplace'
+            WHEN (CASE WHEN C.ERPCustomerID IN ('MAC0149M', 'LOW2221MP', 'MIC1300MP', 'KNO8068') THEN 1 ELSE 0 END) = (CASE WHEN A.Code IS NOT NULL THEN 1 ELSE 0 END)
             THEN 'OK - same' ELSE 'STOP: this customer would change' END AS [Check]
 FROM dbo.Customers C WITH (NOLOCK)
     LEFT JOIN @AutoMarket A ON A.Code = C.MarketplaceCode
@@ -90,7 +95,7 @@ DECLARE @Stops INT =
       (SELECT COUNT(*) FROM @Seller S WHERE @OldSeller IS NOT NULL AND @OldSeller NOT LIKE '%CustomerSettings%'
                                         AND @OldSeller NOT LIKE '%''' + S.CustomerID + '''%THEN%''' + S.SellerId + '''%')
     + (SELECT COUNT(*) FROM dbo.Customers C WITH (NOLOCK) LEFT JOIN @AutoMarket A ON A.Code = C.MarketplaceCode
-       WHERE C.ERPCustomerID NOT IN ('eSyncMate', 'SPARS Customer')
+       WHERE C.ERPCustomerID IN (SELECT ERPCustomerID FROM @KnownCustomers)
          AND (CASE WHEN C.ERPCustomerID IN ('MAC0149M', 'LOW2221MP', 'MIC1300MP', 'KNO8068') THEN 1 ELSE 0 END) <> (CASE WHEN A.Code IS NOT NULL THEN 1 ELSE 0 END));
 
 IF @OldPrices IS NOT NULL AND @OldPrices NOT LIKE '%AutoApprovePrices%' AND @OldPrices NOT LIKE '%IN (''MAC0149M'',''LOW2221MP'',''MIC1300MP'',''KNO8068'')%'
