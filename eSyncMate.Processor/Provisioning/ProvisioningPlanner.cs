@@ -40,9 +40,10 @@ namespace eSyncMate.Processor.Provisioning
             _templateFolder = templateFolder;
         }
 
-        public ProvisioningPlan Plan(ProvisioningRequest request)
+        /// <param name="adopt">Task 00011 [P4-05]: plan to take an EXISTING customer (not made by onboarding) under the template.</param>
+        public ProvisioningPlan Plan(ProvisioningRequest request, bool adopt = false)
         {
-            ProvisioningPlan l_Plan = new() { TemplateKey = request.TemplateKey, ERPCustomerID = (request.ERPCustomerID ?? string.Empty).Trim() };
+            ProvisioningPlan l_Plan = new() { TemplateKey = request.TemplateKey, ERPCustomerID = (request.ERPCustomerID ?? string.Empty).Trim(), Adopt = adopt };
 
             MarketplaceTemplate? l_Template = TemplateLoader.Get(request.TemplateKey, _templateFolder);
 
@@ -91,6 +92,11 @@ namespace eSyncMate.Processor.Provisioning
             if (!l_Registry.IsInstalled())
                 l_Plan.Errors.Add("The provisioning registry is not on this database (run OB_08_Provisioning_Registry.sql).");
 
+            if (adopt && l_Registered != null)
+                l_Plan.Errors.Add($"{l_Erp} is already under onboarding ({l_Registered.Mode}); use re-apply.");
+            if (adopt && l_Db.Int("SELECT Id FROM dbo.Customers WHERE ERPCustomerID = @v", l_Erp) == null)
+                l_Plan.Errors.Add($"Customer {l_Erp} does not exist; adopt is for existing customers (use apply for a new one).");
+
             if (l_Registered != null)
             {
                 l_Plan.Registered = l_Registered.Mode;
@@ -104,7 +110,8 @@ namespace eSyncMate.Processor.Provisioning
                 string l_Value = string.IsNullOrWhiteSpace(l_Given) ? (l_Field.Default ?? string.Empty) : l_Given.Trim();
 
                 // Task 00011 [P4-04]: re-apply of a customer under onboarding - a secret left blank keeps the stored value
-                if (l_Value.Length == 0 && l_Field.Type == TemplateField.TypeSecret && l_Registered != null)
+                // adopt: no field is needed for rows that exist; a row that must be created and needs a blank value is refused later
+                if (l_Value.Length == 0 && ((l_Field.Type == TemplateField.TypeSecret && l_Registered != null) || adopt))
                 {
                     l_Value = KeepMarker(l_Field.Key);
                     l_Values[l_Field.Key] = l_Value;
@@ -152,7 +159,10 @@ namespace eSyncMate.Processor.Provisioning
             foreach (string l_Optional in request.OptionalRoutes.Where(id => !l_Template.Routes.Any(r => r.Id.Equals(id, StringComparison.OrdinalIgnoreCase) && r.Optional)))
                 l_Plan.Errors.Add($"\"{l_Optional}\" is not an optional route of template {l_Template.Key}.");
 
-            List<TemplateRoute> l_Routes = l_Template.Routes.Where(r => !r.Optional || request.OptionalRoutes.Contains(r.Id, StringComparer.OrdinalIgnoreCase)).ToList();
+            // adopt: an optional route is taken when the customer has a route of that type
+            HashSet<int> l_CustomerTypes = adopt ? new(l_Db.Table("SELECT DISTINCT TypeId FROM dbo.Routes WHERE CustomerName = @v AND ISNULL(Status, '') <> 'DELETED'", l_Erp).Rows.Cast<DataRow>().Select(r => Convert.ToInt32(r[0]))) : new();
+            List<TemplateRoute> l_Routes = l_Template.Routes.Where(r => !r.Optional || request.OptionalRoutes.Contains(r.Id, StringComparer.OrdinalIgnoreCase)
+                                                                       || (adopt && Enum.TryParse<RouteTypesEnum>(r.RouteType, out RouteTypesEnum l_Type) && l_CustomerTypes.Contains((int)l_Type))).ToList();
             HashSet<string> l_RouteIds = new(l_Routes.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
             HashSet<string> l_ConnectorIds = new(l_Routes.SelectMany(r => new[] { r.Source.Connector, r.Destination.Connector }), StringComparer.OrdinalIgnoreCase);
             List<TemplateConnector> l_Connectors = l_Template.Connectors.Where(c => l_ConnectorIds.Contains(c.Id)).ToList();
@@ -162,6 +172,11 @@ namespace eSyncMate.Processor.Provisioning
             // ---------------------------------------------------------------- warehouses
             List<ProvisioningWarehouse> l_Warehouses = request.Warehouses.Select(w => new ProvisioningWarehouse { WHSID = (w.WHSID ?? "").Trim().ToUpperInvariant(), Target = (w.Target ?? "").Trim() }).ToList();
 
+            // adopt without warehouses given: the customer's own ship-node rows
+            if (adopt && l_Warehouses.Count == 0 && l_Template.Warehouses != null && TemplateWarehouses.Tables.Contains(l_Template.Warehouses.Table))
+                l_Warehouses = l_Db.Table($"SELECT WHSID, ShipNode FROM dbo.[{l_Template.Warehouses.Table}] WHERE CustomerID = @v ORDER BY WHSID", l_Erp).Rows.Cast<DataRow>()
+                                   .Select(r => new ProvisioningWarehouse { WHSID = Convert.ToString(r["WHSID"])!.Trim().ToUpperInvariant(), Target = Convert.ToString(r["ShipNode"])!.Trim() }).ToList();
+
             if (l_Template.Warehouses == null)
             {
                 if (l_Warehouses.Count > 0) l_Plan.Warnings.Add("This template has no warehouse mapping; the warehouses given are ignored.");
@@ -169,22 +184,25 @@ namespace eSyncMate.Processor.Provisioning
             }
             else
             {
+                // adopt takes the customer as it is: the warehouse rules only warn
+                List<string> l_WarehouseProblems = adopt ? l_Plan.Warnings : l_Plan.Errors;
+
                 if (l_Warehouses.Count < l_Template.Warehouses.Min)
-                    l_Plan.Errors.Add($"At least {l_Template.Warehouses.Min} warehouse(s) must be mapped ({l_Template.Warehouses.TargetLabel}).");
+                    l_WarehouseProblems.Add($"At least {l_Template.Warehouses.Min} warehouse(s) must be mapped ({l_Template.Warehouses.TargetLabel}).");
 
                 HashSet<string> l_Ats = new(l_Db.Strings("SELECT SUBSTRING(name, 5, 50) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.SCSInventoryFeed') AND name LIKE 'ATS[_]%'"), StringComparer.OrdinalIgnoreCase);
 
                 foreach (var l_Duplicate in l_Warehouses.GroupBy(w => w.WHSID).Where(g => g.Count() > 1))
-                    l_Plan.Errors.Add($"Warehouse {l_Duplicate.Key} is mapped {l_Duplicate.Count()} times.");
+                    l_WarehouseProblems.Add($"Warehouse {l_Duplicate.Key} is mapped {l_Duplicate.Count()} times.");
 
                 foreach (ProvisioningWarehouse l_Warehouse in l_Warehouses)
                 {
-                    if (!l_Ats.Contains(l_Warehouse.WHSID))
-                        l_Plan.Errors.Add($"Warehouse {l_Warehouse.WHSID} has no column ATS_{l_Warehouse.WHSID} in SCSInventoryFeed (known: {string.Join(", ", l_Ats.OrderBy(x => x))}).");
+                    if (!l_Ats.Contains(l_Warehouse.WHSID) && !l_Template.Warehouses.SpecialIds.Contains(l_Warehouse.WHSID, StringComparer.OrdinalIgnoreCase))
+                        l_WarehouseProblems.Add($"Warehouse {l_Warehouse.WHSID} has no column ATS_{l_Warehouse.WHSID} in SCSInventoryFeed (known: {string.Join(", ", l_Ats.OrderBy(x => x))}).");
                     if (l_Warehouse.Target.Length == 0)
-                        l_Plan.Errors.Add($"Warehouse {l_Warehouse.WHSID}: the {l_Template.Warehouses.TargetLabel} is empty.");
+                        l_WarehouseProblems.Add($"Warehouse {l_Warehouse.WHSID}: the {l_Template.Warehouses.TargetLabel} is empty.");
                     else if (!string.IsNullOrEmpty(l_Template.Warehouses.Pattern) && !Regex.IsMatch(l_Warehouse.Target, l_Template.Warehouses.Pattern))
-                        l_Plan.Errors.Add($"Warehouse {l_Warehouse.WHSID}: \"{l_Warehouse.Target}\" does not look like a {l_Template.Warehouses.TargetLabel}.");
+                        l_WarehouseProblems.Add($"Warehouse {l_Warehouse.WHSID}: \"{l_Warehouse.Target}\" does not look like a {l_Template.Warehouses.TargetLabel}.");
                 }
             }
 
@@ -365,13 +383,25 @@ namespace eSyncMate.Processor.Provisioning
                 l_Item.ContentHash = ProvisioningRegistry.Hash(l_Item.Display);
             }
 
-            ResolveActions(l_Plan, l_Owned, l_Db);
+            if (adopt)
+                MatchForAdopt(l_Plan, l_Db, l_Erp);
+            else
+                ResolveActions(l_Plan, l_Owned, l_Db);
 
             // look at the values, not the JSON text (the marker's control character is escaped in JSON)
             foreach (ProvisioningPlanItem l_Item in l_Plan.Items.Where(i => HasKeepMarker(i.Payload)))
             {
                 if (l_Item.Action == ProvisioningPlan.Create)
                     l_Plan.Errors.Add($"{l_Item.Name}: is new, so its secret(s) must be given ({string.Join(", ", KeptFields(l_Item.Payload))}).");
+            }
+
+            // adopt: what the existing rows differ in from the template (shown, not changed)
+            if (adopt)
+            {
+                Dictionary<string, ProvisionedObject> l_Matched = l_Plan.Items.Where(i => i.Action == ProvisioningPlan.Matched && i.ExistingId != null)
+                    .ToDictionary(i => i.ItemKey, i => new ProvisionedObject { ItemKey = i.ItemKey, ObjectTable = i.Table, ObjectId = i.ExistingId }, StringComparer.OrdinalIgnoreCase);
+                foreach (ProvisioningPlanItem l_Item in l_Plan.Items.Where(i => i.Action == ProvisioningPlan.Matched && (i.ObjectType == "Connector" || i.ObjectType == "Route")))
+                    l_Item.ChangedOutside = ChangedOutside(l_Db, l_Item, l_Matched);
             }
 
             // rows of this customer edited outside onboarding (Setup screens): reported, never silently overwritten
@@ -406,6 +436,120 @@ namespace eSyncMate.Processor.Provisioning
                     throw new InvalidOperationException("REFUSED: a secret value would be shown in the plan. Nothing was written.");
 
             return l_Plan;
+        }
+
+        // ---------------------------------------------------------------- adopt (P4-05)
+
+        /// <summary>
+        /// Matches the template items to the rows of an existing customer: routes by route type (two routes of one type =
+        /// Ambiguous unless one has the template name), connectors through the matched routes, flows by title or by the
+        /// matched routes they hold, flow rows by flow + route; customer, partner groups, ship nodes and settings by key.
+        /// Found = Matched (recorded, not changed), not found = Create (In-Active), unclear = Conflict. Customer rows the
+        /// template does not have are listed as Extra.
+        /// </summary>
+        private static void MatchForAdopt(ProvisioningPlan plan, Db db, string erp)
+        {
+            Dictionary<string, string> l_Ambiguous = new(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, HashSet<int>> l_ConnectorIds = new(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, ProvisioningPlanItem> l_ByKey = plan.Items.ToDictionary(i => i.ItemKey, StringComparer.OrdinalIgnoreCase);
+
+            // routes
+            DataTable l_Routes = db.Table("SELECT Id, Name, TypeId, SourceConnectorId, DestinationConnectorId, Status FROM dbo.Routes WHERE CustomerName = @v AND ISNULL(Status, '') <> 'DELETED' ORDER BY Id", erp);
+            HashSet<int> l_UsedRoutes = new();
+
+            foreach (ProvisioningPlanItem l_Item in plan.Items.Where(i => i.ObjectType == "Route"))
+            {
+                int l_Type = (int)l_Item.Payload["TypeId"]!;
+                List<DataRow> l_Candidates = l_Routes.Rows.Cast<DataRow>().Where(r => Convert.ToInt32(r["TypeId"]) == l_Type && !l_UsedRoutes.Contains(Convert.ToInt32(r["Id"]))).ToList();
+                DataRow? l_Pick = l_Candidates.Count == 1 ? l_Candidates[0] : l_Candidates.FirstOrDefault(r => string.Equals(Convert.ToString(r["Name"]), l_Item.Name, StringComparison.OrdinalIgnoreCase));
+
+                if (l_Pick == null && l_Candidates.Count > 1)
+                {
+                    l_Ambiguous[l_Item.ItemKey] = "several routes of this type: " + string.Join(", ", l_Candidates.Select(r => $"{r["Id"]} \"{r["Name"]}\""));
+                    continue;
+                }
+
+                if (l_Pick == null)
+                {
+                    if (l_Item.ExistingId != null)
+                        l_Ambiguous[l_Item.ItemKey] = $"no route of this type, and the name is used by route {l_Item.ExistingId} of another customer";
+                    else
+                        l_Item.ExistingId = null;
+                    continue;
+                }
+
+                l_Item.ExistingId = Convert.ToInt32(l_Pick["Id"]);
+                l_UsedRoutes.Add(l_Item.ExistingId.Value);
+
+                foreach ((string l_Side, string l_Column) in new[] { ("SourceConnector", "SourceConnectorId"), ("DestinationConnector", "DestinationConnectorId") })
+                {
+                    string l_ConnectorKey = (string)l_Item.Payload[l_Side]!;
+                    if (!l_ConnectorIds.ContainsKey(l_ConnectorKey)) l_ConnectorIds[l_ConnectorKey] = new HashSet<int>();
+                    l_ConnectorIds[l_ConnectorKey].Add(Convert.ToInt32(l_Pick[l_Column]));
+                }
+            }
+
+            // connectors: through the matched routes
+            foreach (ProvisioningPlanItem l_Item in plan.Items.Where(i => i.ObjectType == "Connector"))
+            {
+                if (l_ConnectorIds.TryGetValue(l_Item.ItemKey, out HashSet<int>? l_Ids) && l_Ids.Count == 1)
+                    l_Item.ExistingId = l_Ids.First();
+                else if (l_Ids != null && l_Ids.Count > 1)
+                    l_Ambiguous[l_Item.ItemKey] = "the matched routes use different connectors for it: " + string.Join(", ", l_Ids.OrderBy(x => x));
+                else if (l_Item.ExistingId != null)
+                {
+                    string? l_UsedBy = db.String(@"SELECT TOP 1 CONCAT(R.Id, ' ""', R.Name, '"" of ', R.CustomerName) FROM dbo.Routes R
+                                                   WHERE CAST(@v AS INT) IN (R.SourceConnectorId, R.DestinationConnectorId) AND ISNULL(R.CustomerName, '') <> @w AND ISNULL(R.Status, '') <> 'DELETED'",
+                                                 l_Item.ExistingId.Value.ToString(), erp);
+                    if (l_UsedBy != null)
+                        l_Ambiguous[l_Item.ItemKey] = $"no matched route uses it, and connector {l_Item.ExistingId} with this name is used by route {l_UsedBy}";
+                    else
+                        l_Item.Reason = "found by name (no route of another customer uses it)";
+                }
+            }
+
+            // flows: by title, else the flow holding most of its matched routes
+            DataTable l_Flows = db.Table(@"SELECT CAST(F.Id AS INT) AS Id, F.Title, CAST(FD.Id AS INT) AS DetailId, FD.RouteId FROM dbo.Flows F
+                                               LEFT JOIN dbo.FlowDetails FD ON FD.FlowId = F.Id AND ISNULL(FD.Status, '') <> 'DELETED'
+                                          WHERE F.CustomerID = @v AND ISNULL(F.Status, '') <> 'DELETED'", erp);
+            HashSet<int> l_UsedFlows = new();
+
+            foreach (ProvisioningPlanItem l_Item in plan.Items.Where(i => i.ObjectType == "Flow"))
+            {
+                if (l_Item.ExistingId != null && l_UsedFlows.Add(l_Item.ExistingId.Value)) continue;
+
+                HashSet<int> l_RouteIds = new(plan.Items.Where(i => i.ObjectType == "FlowDetail" && (string?)i.Payload["Flow"] == l_Item.ItemKey)
+                    .Select(i => l_ByKey[(string)i.Payload["Route"]!].ExistingId).Where(id => id != null).Select(id => id!.Value));
+                var l_Best = l_Flows.Rows.Cast<DataRow>().Where(r => r["RouteId"] is not DBNull && l_RouteIds.Contains(Convert.ToInt32(r["RouteId"])) && !l_UsedFlows.Contains(Convert.ToInt32(r["Id"])))
+                    .GroupBy(r => Convert.ToInt32(r["Id"])).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).FirstOrDefault();
+                l_Item.ExistingId = l_Best?.Key;
+                if (l_Best != null) l_UsedFlows.Add(l_Best.Key);
+            }
+
+            foreach (ProvisioningPlanItem l_Item in plan.Items.Where(i => i.ObjectType == "FlowDetail"))
+            {
+                int? l_Flow = l_ByKey[(string)l_Item.Payload["Flow"]!].ExistingId, l_Route = l_ByKey[(string)l_Item.Payload["Route"]!].ExistingId;
+                l_Item.ExistingId = l_Flow == null || l_Route == null ? null
+                    : l_Flows.Rows.Cast<DataRow>().Where(r => Convert.ToInt32(r["Id"]) == l_Flow && r["RouteId"] is not DBNull && Convert.ToInt32(r["RouteId"]) == l_Route && r["DetailId"] is not DBNull)
+                             .Select(r => (int?)Convert.ToInt32(r["DetailId"])).FirstOrDefault();
+            }
+
+            // actions
+            foreach (ProvisioningPlanItem l_Item in plan.Items)
+            {
+                if (l_Ambiguous.TryGetValue(l_Item.ItemKey, out string? l_Why)) { l_Item.Action = ProvisioningPlan.Conflict; l_Item.Reason = "ambiguous: " + l_Why; }
+                else if (l_Item.ExistingId != null) { l_Item.Action = ProvisioningPlan.Matched; l_Item.Reason = (l_Item.Reason != null ? l_Item.Reason + "; " : "") + "exists - recorded, not changed"; }
+                else { l_Item.Action = ProvisioningPlan.Create; l_Item.Reason = "missing - will be created In-Active"; }
+            }
+
+            if (l_ByKey.TryGetValue("customer", out ProvisioningPlanItem? l_Customer) && l_Customer.Action != ProvisioningPlan.Matched)
+                plan.Errors.Add($"Customer {erp} does not exist.");
+
+            // extra rows of the customer: listed, never touched
+            foreach (DataRow r in l_Routes.Rows.Cast<DataRow>().Where(r => !l_UsedRoutes.Contains(Convert.ToInt32(r["Id"]))))
+                plan.Extra.Add($"Route {r["Id"]} \"{r["Name"]}\" ({r["Status"]}) - not in the template, left as it is");
+            foreach (var l_Flow in l_Flows.Rows.Cast<DataRow>().GroupBy(r => Convert.ToInt32(r["Id"])).Where(g => !l_UsedFlows.Contains(g.Key)))
+                plan.Extra.Add($"Flow {l_Flow.Key} \"{l_Flow.First()["Title"]}\" - not in the template, left as it is");
         }
 
         // ---------------------------------------------------------------- actions

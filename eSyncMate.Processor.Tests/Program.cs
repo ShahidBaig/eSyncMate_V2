@@ -45,6 +45,20 @@ if (args.Length > 1 && args[0].Equals("connector-check", StringComparison.Ordina
     return 0;
 }
 
+// Task 00011 [P4-05]: "adopt-plan <ERPCustomerID> <templateKey> <label> [detail]" = adopt plan of an existing customer (dev, reads only)
+if (args.Length > 3 && args[0].Equals("adopt-plan", StringComparison.OrdinalIgnoreCase))
+{
+    var l_AdoptPlan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(Golden.DevConnection(), CommonUtils.EncryptionKey)
+        .Plan(new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = args[2], ERPCustomerID = args[1], MarketplaceLabel = args[3] }, adopt: true);
+    Console.WriteLine($"ADOPT {args[1]} as {args[2]}: {l_AdoptPlan.Summary} {(l_AdoptPlan.CanApply ? "(can adopt)" : "(cannot adopt)")}");
+    bool l_Detail = args.Length > 4;
+    foreach (var l_Item in l_AdoptPlan.Items.Where(i => l_Detail || i.Action != "Matched"))
+        Console.WriteLine($"  {l_Item.Action,-8} {l_Item.ItemKey,-40} {l_Item.ExistingId,6} {l_Item.Name} | {l_Item.Reason}{(l_Item.ChangedOutside.Count > 0 ? " | differs: " + string.Join(", ", l_Item.ChangedOutside) : "")}");
+    foreach (string l_Extra in l_AdoptPlan.Extra) Console.WriteLine("  EXTRA   " + l_Extra);
+    foreach (string l_Error in l_AdoptPlan.Errors) Console.WriteLine("  ERROR   " + l_Error);
+    return 0;
+}
+
 // Task 00011 [P4-04]: "plan-demo" = plan of the demo customer ZZDEMO01 without secrets (as a re-apply would see it)
 if (args.Length > 0 && args[0].Equals("plan-demo", StringComparison.OrdinalIgnoreCase))
 {
@@ -148,6 +162,7 @@ if (RunGroup("RegistryTests")) RegistryTests();
 if (RunGroup("PlannerTests")) PlannerTests();
 if (RunGroup("ApplyTests")) ApplyTests();
 if (RunGroup("ReApplyTests")) ReApplyTests();
+if (RunGroup("AdoptTests")) AdoptTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
@@ -703,6 +718,143 @@ void TestRunTests()
     int l_Exit2 = RunWorker($"--routeId {l_Id} --testRun");
     Check("RouteWorker with --testRun: the route ran", l_Exit2 == 0 && LogCount() > l_Logs2, $"exit {l_Exit2}, {LogCount() - l_Logs2} new log rows");
     Check("status, JobID and schedule unchanged after the RouteWorker test run", Text($"SELECT Status + '|' + ISNULL(JobID, '<null>') + '|' + ISNULL(FrequencyType, '') + '|' + CAST(ISNULL(RepeatCount, 0) AS VARCHAR(10)) FROM Routes WHERE Id = {l_Id}") == l_Before);
+}
+
+// ── Task 00011 [P4-05]: adopt (dev: a legacy-style test customer ZZKNOT01, removed afterwards; real customers planned only) ──
+void AdoptTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [P4-05] Adopt ==");
+
+    string l_ConnectionString = Golden.DevConnection();
+    const string l_Erp = "ZZKNOT01", l_Key = "zz-test-mirakl-key-0123456789";
+
+    eSyncMate.Processor.Provisioning.ProvisioningRequest Knot(string? key) => new()
+    {
+        TemplateKey = "knot", ERPCustomerID = l_Erp, MarketplaceLabel = "ZZ Knot Test 01",
+        Values = key == null ? new(StringComparer.OrdinalIgnoreCase) : new(StringComparer.OrdinalIgnoreCase) { ["headerAuthorization"] = key },
+        Warehouses = { new() { WHSID = "L10", Target = "ZZ-L10" } }
+    };
+
+    string Text(string sql)
+    {
+        using var l_Connection = new System.Data.SqlClient.SqlConnection(l_ConnectionString);
+        using var l_Command = new System.Data.SqlClient.SqlCommand(sql, l_Connection);
+        l_Command.Parameters.AddWithValue("@erp", l_Erp);
+        l_Connection.Open();
+        return Convert.ToString(l_Command.ExecuteScalar()) ?? "";
+    }
+
+    void Remove()
+    {
+        Text(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+            DELETE FD FROM dbo.FlowDetails FD JOIN dbo.Flows F ON F.Id = FD.FlowId WHERE F.CustomerID = @erp;
+            DELETE FROM dbo.Flows WHERE CustomerID = @erp; DELETE FROM dbo.TargetPlusShipNodes WHERE CustomerID = @erp;
+            DELETE FROM dbo.CustomerSettings WHERE CustomerID = @erp; DELETE FROM dbo.Routes WHERE CustomerName = @erp;
+            DELETE FROM dbo.Connectors WHERE Name LIKE 'ZZ Knot Test 01%' OR Name LIKE 'ZZ legacy%';
+            DELETE G FROM dbo.PartnerGroups G JOIN dbo.Customers K ON K.Id = G.SourcePartyId WHERE K.ERPCustomerID = @erp;
+            DELETE FROM dbo.Customers WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc;
+            DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID IN (@erp, 'ZZNOBODY'); DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;");
+    }
+
+    // the eleven existing customers on dev: an adopt plan reads only
+    foreach ((string Erp, string Template, string Label) in new[] { ("AMA1005", "amazon", "Amazon"), ("AMA1006", "amazon", "Amazon MWA"), ("WAL4001MP", "walmart", "Walmart"),
+        ("WAL4001MPCA", "walmart", "Walmart CA"), ("TAR6266P", "target", "Target"), ("TAR6266PAH", "target", "Target SEI"), ("LOW2221MP", "lowes", "Lowes"),
+        ("MAC0149M", "macys", "Macys"), ("KNO8068", "knot", "Knot"), ("MIC1300MP", "michaels", "Michaels"), ("WKE1000", "shopify", "Shopify") })
+    {
+        var l_Real = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey)
+            .Plan(new eSyncMate.Processor.Provisioning.ProvisioningRequest { TemplateKey = Template, ERPCustomerID = Erp, MarketplaceLabel = Label }, adopt: true);
+        Check($"{Erp}: adopt plan without conflict ({l_Real.Summary})", l_Real.CanApply && !l_Real.Items.Any(i => i.Action == "Update" || i.Action == "No change"),
+            string.Join(" | ", l_Real.Errors.Concat(l_Real.Items.Where(i => i.Action == "Conflict").Select(i => i.ItemKey + " " + i.Reason))));
+    }
+
+    Remove();
+    try
+    {
+        // a customer as it is made by hand today: from the template, then the registry entry dropped and the rows changed
+        var l_Made = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Apply(Knot(l_Key), 1);
+        Check("legacy test customer prepared", l_Made.Success, l_Made.Message);
+        if (!l_Made.Success) return;
+
+        var l_Knot = eSyncMate.Processor.Provisioning.TemplateLoader.Get("knot")!;
+        var l_GetOrders = l_Knot.Routes.Single(r => r.RouteType == "KnotGetOrders");
+        var l_Status = l_Knot.Routes.Single(r => r.RouteType == "KnotWHSWInventoryStatus");
+        int l_GetOrdersRoute = l_Made.Objects["route." + l_GetOrders.Id], l_StatusRoute = l_Made.Objects["route." + l_Status.Id], l_MiraklId = l_Made.Objects["connector." + l_GetOrders.Source.Connector];
+        int l_StatusConnector = l_Made.Objects["connector." + l_Status.Destination.Connector];
+
+        Text(@"DECLARE @pc INT = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp);
+               DELETE FROM dbo.ProvisionedObjects WHERE ProvisionedCustomerId = @pc; DELETE FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp; DELETE FROM dbo.ProvisionedCustomers WHERE Id = @pc;");
+        Text($"UPDATE dbo.Connectors SET Name = 'ZZ legacy Knot Get Order' WHERE Id = {l_MiraklId}");
+        Text($"UPDATE dbo.Routes SET Name = 'ZZ legacy - Get Orders', Status = 'Active', JobID = 'ZZJOB' WHERE Id = {l_GetOrdersRoute}");
+        Text($"DELETE FROM dbo.FlowDetails WHERE RouteId = {l_StatusRoute}; DELETE FROM dbo.Routes WHERE Id = {l_StatusRoute}");
+        string l_ExtraId = Text($@"DECLARE @id INT = (SELECT MAX(Id) + 1 FROM dbo.Routes WITH (UPDLOCK, HOLDLOCK));
+            INSERT INTO dbo.Routes (Id, TypeId, Status, SourcePartyId, DestinationPartyId, SourceConnectorId, DestinationConnectorId, MapId, PartyGroupId, CreatedDate, CreatedBy, FrequencyType, RepeatCount, Name, RouteGroup, CustomerName)
+            SELECT @id, 52, 'In-Active', SourcePartyId, DestinationPartyId, SourceConnectorId, DestinationConnectorId, 0, PartyGroupId, GETDATE(), 1, 'Minutely', 30, 'ZZ Knot Test 01 - Upload Inventory (old)', 'Inventory', CustomerName
+            FROM dbo.Routes WHERE Id = {l_GetOrdersRoute}; SELECT @id;");
+        int l_RoutesBefore = int.Parse(Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp"));
+
+        // ambiguous: two Get Orders routes
+        string l_DuplicateId = Text($@"DECLARE @id INT = (SELECT MAX(Id) + 1 FROM dbo.Routes WITH (UPDLOCK, HOLDLOCK));
+            INSERT INTO dbo.Routes (Id, TypeId, Status, SourcePartyId, DestinationPartyId, SourceConnectorId, DestinationConnectorId, MapId, PartyGroupId, CreatedDate, CreatedBy, FrequencyType, RepeatCount, Name, RouteGroup, CustomerName)
+            SELECT @id, TypeId, 'In-Active', SourcePartyId, DestinationPartyId, SourceConnectorId, DestinationConnectorId, 0, PartyGroupId, GETDATE(), 1, 'Minutely', 30, 'ZZ legacy - Get Orders (copy)', RouteGroup, CustomerName
+            FROM dbo.Routes WHERE Id = {l_GetOrdersRoute}; SELECT @id;");
+        var l_Ambiguous = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey).Plan(Knot(null), adopt: true);
+        Check("two routes of one type with other names: Conflict (ambiguous), adopt refused", !l_Ambiguous.CanApply
+            && (l_Ambiguous.Items.Single(i => i.ItemKey == "route." + l_GetOrders.Id).Reason ?? "").Contains("several routes of this type"));
+        var l_Refused = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Adopt(Knot(null), 1);
+        // here also the Get Orders connector cannot be matched (renamed, and its route is the ambiguous one) -> it would be new and
+        // needs the key: refused with the conflict AND that error, logged as Failed
+        Check("... the adopt writes nothing, says why (1 Conflict) and is logged", !l_Refused.Success && l_Refused.Message.Contains("1 Conflict")
+            && Text("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp") == "0"
+            && Text("SELECT COUNT(*) FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp AND Action = 'Adopt' AND Result IN ('Conflict', 'Failed')") == "1",
+            l_Refused.Message + " / runs: " + Text("SELECT STRING_AGG(CONCAT(Action, ':', Result), ', ') FROM dbo.ProvisioningRuns WHERE ERPCustomerID = @erp"));
+        Text($"DELETE FROM dbo.Routes WHERE Id = {l_DuplicateId}");
+
+        // the adopt plan
+        var l_Plan = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey).Plan(Knot(null), adopt: true);
+        Check($"adopt plan of the legacy customer can be applied without secrets ({l_Plan.Summary})", l_Plan.CanApply, string.Join(" | ", l_Plan.Errors));
+        Check("... the renamed route and connector are Matched by type / by the route (names do not matter)",
+            l_Plan.Items.Single(i => i.ItemKey == "route." + l_GetOrders.Id).Action == "Matched" && l_Plan.Items.Single(i => i.ItemKey == "route." + l_GetOrders.Id).ExistingId == l_GetOrdersRoute
+            && l_Plan.Items.Single(i => i.ItemKey == "connector." + l_GetOrders.Source.Connector).ExistingId == l_MiraklId);
+        Check("... and the plan shows how they differ from the template (Name)", l_Plan.Items.Single(i => i.ItemKey == "route." + l_GetOrders.Id).ChangedOutside.Contains("Name")
+            && l_Plan.Items.Single(i => i.ItemKey == "connector." + l_GetOrders.Source.Connector).ChangedOutside.Contains("Name"));
+        Check("... the deleted route and its flow row are Create; its connector (no route uses it) is Matched by name",
+            l_Plan.Items.Where(i => i.Action == "Create").Select(i => i.ItemKey).OrderBy(x => x).SequenceEqual(new[] { "flowDetail." + l_Status.Id, "route." + l_Status.Id })
+            && l_Plan.Items.Single(i => i.ItemKey == "connector." + l_Status.Destination.Connector).Action == "Matched");
+        Check("... the extra route is listed, not touched", l_Plan.Extra.Count == 1 && l_Plan.Extra[0].Contains(l_ExtraId));
+        Check("... the plan holds no secret", !Newtonsoft.Json.JsonConvert.SerializeObject(l_Plan).Contains(l_Key));
+
+        // adopt
+        var l_Adopt = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Adopt(Knot(null), 1);
+        Check("adopt succeeds", l_Adopt.Success, l_Adopt.Message);
+        Check("... registry: mode Adopted; matched rows Origin Adopted, the created ones Created",
+            Text("SELECT Mode FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp") == "Adopted"
+            && Text($"SELECT Origin FROM dbo.ProvisionedObjects WHERE ObjectTable = 'Routes' AND ObjectId = {l_GetOrdersRoute}") == "Adopted"
+            && Text($"SELECT Origin FROM dbo.ProvisionedObjects WHERE ItemKey = 'route.{l_Status.Id}' AND ProvisionedCustomerId = (SELECT Id FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp)") == "Created");
+        Check("... nothing existing was changed (legacy names, Active, job, the key)", Text($"SELECT CONCAT(Name, '|', Status, '|', JobID) FROM dbo.Routes WHERE Id = {l_GetOrdersRoute}") == "ZZ legacy - Get Orders|Active|ZZJOB"
+            && Text($"SELECT Name FROM dbo.Connectors WHERE Id = {l_MiraklId}") == "ZZ legacy Knot Get Order"
+            && (eSyncMate.Processor.Helpers.EncryptionHelper.DecryptConnectorData(Text($"SELECT Data FROM dbo.Connectors WHERE Id = {l_MiraklId}"), CommonUtils.EncryptionKey) ?? "").Contains(l_Key));
+        Check("... the missing route is created In-Active on the existing connector, nothing deleted (extra route still there)",
+            Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp") == (l_RoutesBefore + 1).ToString()
+            && Text($"SELECT CONCAT(R.Status, '|', R.DestinationConnectorId) FROM dbo.Routes R WHERE R.Id = {l_Adopt.Objects["route." + l_Status.Id]}") == $"In-Active|{l_StatusConnector}"
+            && Text($"SELECT COUNT(*) FROM dbo.Routes WHERE Id = {l_ExtraId}") == "1" && Text($"SELECT COUNT(*) FROM dbo.ProvisionedObjects WHERE ObjectTable = 'Routes' AND ObjectId = {l_ExtraId}") == "0");
+
+        // after the adopt: a normal plan sees everything as No change and reports the legacy names as changed outside onboarding
+        var l_After = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey).Plan(Knot(null));
+        Check($"plan after the adopt: all No change, legacy differences reported ({l_After.Summary})", l_After.Items.All(i => i.Action == "No change")
+            && l_After.Items.Single(i => i.ItemKey == "route." + l_GetOrders.Id).ChangedOutside.Contains("Name") && l_After.Registered == "Adopted");
+        var l_Twice = new eSyncMate.Processor.Provisioning.ProvisioningApplier(l_ConnectionString, CommonUtils.EncryptionKey).Adopt(Knot(null), 1);
+        Check("adopt again is refused (already under onboarding - use re-apply)", !l_Twice.Success && l_Twice.Message.Contains("already under onboarding"));
+        var l_Nobody = new eSyncMate.Processor.Provisioning.ProvisioningPlanner(l_ConnectionString, CommonUtils.EncryptionKey).Plan(new() { TemplateKey = "knot", ERPCustomerID = "ZZNOBODY", MarketplaceLabel = "x" }, adopt: true);
+        Check("adopt of a customer that does not exist is refused", l_Nobody.Errors.Any(e => e.Contains("does not exist")));
+    }
+    finally
+    {
+        Remove();
+    }
+
+    Check("the test customer is removed again", Text("SELECT COUNT(*) FROM dbo.Customers WHERE ERPCustomerID = @erp") == "0" && Text("SELECT COUNT(*) FROM dbo.Routes WHERE CustomerName = @erp") == "0"
+        && Text("SELECT COUNT(*) FROM dbo.ProvisionedCustomers WHERE ERPCustomerID = @erp") == "0");
 }
 
 // ── Task 00011 [P4-04]: re-apply after a template upgrade (dev database: test customer ZZKNOT01, removed afterwards) ──

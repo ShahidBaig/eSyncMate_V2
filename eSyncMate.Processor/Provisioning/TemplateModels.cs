@@ -84,6 +84,12 @@ namespace eSyncMate.Processor.Provisioning
         [JsonProperty("pattern")] public string? Pattern { get; set; }
         [JsonProperty("min")] public int Min { get; set; }
 
+        /// <summary>
+        /// Task 00011 [P4-05]: warehouse ids that are valid without an ATS_&lt;id&gt; column (Amazon "DEFAULT": the default
+        /// location, sent with quantity 0 or the total by setting - AmazonUploadWarehouseWiseInventoryRoute).
+        /// </summary>
+        [JsonProperty("specialIds")] public List<string> SpecialIds { get; set; } = new();
+
         /// <summary>WalmartShipNodes only: value of the APIName column.</summary>
         [JsonProperty("apiName")] public string? ApiName { get; set; }
     }

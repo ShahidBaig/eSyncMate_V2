@@ -48,7 +48,10 @@
   "warehouses": {
     "table": "TargetPlusShipNodes",
     "targetLabel": "Ship node",
-    "min": 1
+    "min": 1,
+    "specialIds": [
+      "DEFAULT"
+    ]
   },
   "customerSettings": {
     "amazon.sellerId": "{{amazonSellerId}}"

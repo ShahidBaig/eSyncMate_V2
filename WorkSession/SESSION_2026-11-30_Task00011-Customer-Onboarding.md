@@ -336,5 +336,14 @@ Analyse the lead's two documents and produce one final development plan for revi
 - Findings for the lead: header values shown in clear in the Edit Connector dialog; the dialog cannot empty Url / BaseUrl / ...
 - Result: Registry / Plan / Apply / Re-apply 90 PASS, golden unchanged, dev clean (no ZZ rows, registry empty).
 
+### Step 30: Stage 5 - P4-05 adopt (2026-12-01)
+- **Files**: `ProvisioningPlanner.cs` (adopt mode, MatchForAdopt), `ProvisioningApplier.cs` (Adopt, Matched), `ProvisioningModels.cs`
+  (Matched, Adopt, Extra), `TemplateModels.cs` (warehouses.specialIds), generator (amazon DEFAULT, stable connector order),
+  amazon.json; 28 tests; runner `adopt-plan`.
+- **First adopt plans on dev** found: Amazon DEFAULT ship node (special id), Macy's / Michaels without ship nodes (adopt warns),
+  optional routes the customer has (taken), Walmart cancellation connectors without routes (matched by name if unused). All 11 now
+  without conflict.
+- **Result**: 118 PASS (5 groups) + template groups PASS, golden unchanged, dev clean.
+
 ## Summary
 (fill at the end)

@@ -54,6 +54,15 @@ namespace eSyncMate.Processor.Provisioning
     {
         public const string Create = "Create", Update = "Update", NoChange = "No change", Conflict = "Conflict";
 
+        /// <summary>Task 00011 [P4-05] adopt: the row exists already; it is recorded in the registry and NOT changed.</summary>
+        public const string Matched = "Matched";
+
+        /// <summary>True for an adopt plan (existing customer taken under its template).</summary>
+        [JsonProperty("adopt")] public bool Adopt { get; set; }
+
+        /// <summary>Adopt: rows of the customer the template does not have. Listed only; never changed or deleted.</summary>
+        [JsonProperty("extra")] public List<string> Extra { get; set; } = new();
+
         [JsonProperty("templateKey")] public string TemplateKey { get; set; } = string.Empty;
         [JsonProperty("templateVersion")] public string TemplateVersion { get; set; } = string.Empty;
         [JsonProperty("erpCustomerId")] public string ERPCustomerID { get; set; } = string.Empty;
@@ -72,7 +81,9 @@ namespace eSyncMate.Processor.Provisioning
         [JsonProperty("canApply")] public bool CanApply => Errors.Count == 0 && Items.All(i => i.Action != Conflict);
 
         [JsonProperty("summary")] public string Summary =>
-            string.Join(", ", new[] { Create, Update, NoChange, Conflict }.Select(a => $"{Items.Count(i => i.Action == a)} {a}"))
+            (Items.Any(i => i.Action == Matched) ? $"{Items.Count(i => i.Action == Matched)} {Matched}, " : string.Empty)
+            + string.Join(", ", new[] { Create, Update, NoChange, Conflict }.Select(a => $"{Items.Count(i => i.Action == a)} {a}"))
+            + (Extra.Count > 0 ? $", {Extra.Count} extra" : string.Empty)
             + (Errors.Count > 0 ? $", {Errors.Count} error(s)" : string.Empty);
     }
 

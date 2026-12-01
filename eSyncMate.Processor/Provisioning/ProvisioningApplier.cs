@@ -63,10 +63,20 @@ namespace eSyncMate.Processor.Provisioning
             return Apply(request, userNo, "ReApply");
         }
 
+        /// <summary>
+        /// Task 00011 [P4-05]: take an EXISTING customer under its template. Rows found are recorded (Origin Adopted) and not
+        /// changed; missing rows are created In-Active; rows the template does not have are listed (Extra) and left; nothing
+        /// is deleted. Refused when anything is ambiguous.
+        /// </summary>
+        public ProvisioningApplyResult Adopt(ProvisioningRequest request, int userNo)
+        {
+            return Apply(request, userNo, "Adopt");
+        }
+
         public ProvisioningApplyResult Apply(ProvisioningRequest request, int userNo, string action = "Apply")
         {
             ProvisioningRegistry l_Registry = new(_connectionString);
-            ProvisioningPlan l_Plan = new ProvisioningPlanner(_connectionString, _encryptionKey, _templateFolder).Plan(request);
+            ProvisioningPlan l_Plan = new ProvisioningPlanner(_connectionString, _encryptionKey, _templateFolder).Plan(request, action == "Adopt");
             ProvisioningApplyResult l_Result = new() { Plan = l_Plan };
             string l_PlanJson = JsonConvert.SerializeObject(l_Plan);
 
@@ -107,6 +117,7 @@ namespace eSyncMate.Processor.Provisioning
                         ProvisioningPlan.Create => Create(l_Connection, l_Transaction, l_Item, l_Ids, l_Parties, userNo),
                         ProvisioningPlan.Update => Update(l_Connection, l_Transaction, l_Item, l_Ids, l_Parties, userNo),
                         ProvisioningPlan.NoChange => l_Item.ExistingId ?? throw new InvalidOperationException($"{l_Item.ItemKey}: no row id."),
+                        ProvisioningPlan.Matched => l_Item.ExistingId ?? throw new InvalidOperationException($"{l_Item.ItemKey}: no row id."),
                         _ => throw new InvalidOperationException($"{l_Item.ItemKey}: {l_Item.Action} cannot be applied.")
                     };
 
@@ -117,7 +128,7 @@ namespace eSyncMate.Processor.Provisioning
                         l_ProvisionedId = l_Registry.SaveCustomer(new ProvisionedCustomer
                         {
                             ERPCustomerID = l_Plan.ERPCustomerID, CustomerId = l_Id, TemplateKey = l_Plan.TemplateKey, TemplateVersion = l_Plan.TemplateVersion,
-                            Mode = l_Existing?.Mode ?? ProvisionedCustomer.ModeProvisioned, Prefix = request.Prefix ?? request.MarketplaceLabel, MarketplaceLabel = request.MarketplaceLabel
+                            Mode = l_Existing?.Mode ?? (action == "Adopt" ? ProvisionedCustomer.ModeAdopted : ProvisionedCustomer.ModeProvisioned), Prefix = request.Prefix ?? request.MarketplaceLabel, MarketplaceLabel = request.MarketplaceLabel
                         }, userNo, l_Connection, l_Transaction);
                     }
 
@@ -126,7 +137,8 @@ namespace eSyncMate.Processor.Provisioning
                         ProvisionedCustomerId = l_ProvisionedId ?? throw new InvalidOperationException("The customer item must come first."),
                         ItemKey = l_Item.ItemKey, ObjectType = l_Item.ObjectType, ObjectTable = l_Item.Table, ObjectId = l_Id,
                         TemplateVersion = l_Plan.TemplateVersion,
-                        Origin = l_Owned.TryGetValue(l_Item.ItemKey, out ProvisionedObject? l_Was) ? l_Was.Origin : ProvisionedObject.OriginCreated,
+                        Origin = l_Owned.TryGetValue(l_Item.ItemKey, out ProvisionedObject? l_Was) ? l_Was.Origin
+                               : l_Item.Action == ProvisioningPlan.Matched ? ProvisionedObject.OriginAdopted : ProvisionedObject.OriginCreated,
                         ContentHash = l_Item.ContentHash
                     }, l_Connection, l_Transaction);
 

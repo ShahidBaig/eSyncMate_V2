@@ -468,3 +468,43 @@ Lesson from this step: the API locks the build output - stop it before a build, 
 "Build succeeded" (a failed build once ran the old test program, whose tests removed the first demo customer; nothing else
 was touched, dev was clean afterwards).
 
+## Stage 5 - P4-05 adopt (2026-12-01)
+
+`ProvisioningApplier.Adopt(request, userNo)` / `ProvisioningPlanner.Plan(request, adopt: true)`: takes an EXISTING customer
+(made by hand) under its template. Nothing is deleted, nothing that exists is changed.
+
+- Matching (names of old customers differ from the template, so not by name): routes by route type (two of one type =
+  ambiguous unless one has the template name); connectors through the matched routes (a connector no route uses yet: by name,
+  when no route of another customer uses it); flows by title, else the flow holding most of its matched routes; flow rows by
+  flow + route; customer, partner groups, ship nodes, settings by key.
+- Result per object: **Matched** (recorded in the registry, Origin Adopted, not changed), **Create** (missing: created
+  In-Active), **Conflict** (ambiguous: the adopt is refused). Rows the template does not have are listed as **Extra** and left.
+- Optional routes are taken when the customer has a route of that type. No field is needed for rows that exist; a row that
+  must be created and needs a secret is refused. Warehouse rules only warn (the customer works as it is); without warehouses
+  given, the customer's own ship-node rows are adopted.
+- After the adopt a normal plan shows No change; the old names show as "changed outside onboarding" (re-apply leaves them,
+  `restoreChangedOutside` would rename them to the template names).
+- New template option `warehouses.specialIds`: ids valid without an ATS column - Amazon `DEFAULT` (the default location,
+  AmazonUploadWarehouseWiseInventoryRoute), set by the generator for the amazon template.
+
+Adopt plans of all 11 customers on dev (read only) - all without conflict:
+
+| Customer | Matched | Create | Extra (left as they are) |
+|---|---|---|---|
+| AMA1005 | 53 | 0 | route 87 Upload Inventory (In-Active) |
+| AMA1006 | 42 | 11 (its 3 flows + 8 flow rows: no flows on dev) | - |
+| WAL4001MP / CA | 48 / 35 | 5 each (routes 78 / 79 + flow rows + eSyncMate partner group: client-only on dev) | route 42 / 132 Fetch Cancellations (In-Active) |
+| TAR6266P / AH | 94 each | 1 flow row each | route 24 / 63 Upload Inventory (In-Active) |
+| LOW2221MP | 65 | 0 | routes 77, 78, 84 (In-Active) |
+| MAC0149M | 40 | 0 | route 46 Bulk Item Prices (In-Active) |
+| KNO8068 | 50 | 0 | route 94 Upload Inventory (In-Active) |
+| MIC1300MP | 34 | 0 | - |
+| WKE1000 | 50 | 2 (route 81 Sync Products + flow row: client-only on dev) | - |
+
+Tested on dev with a legacy-style customer (ZZKNOT01 made from the template, registry dropped, a route and its connector
+renamed, the route Active with a job, one route deleted, an extra route added; removed afterwards): two routes of one type ->
+refused; adopt: renamed rows Matched and NOT changed (names, Active, job, key), the deleted route created In-Active on the
+existing connector, the extra route untouched and not recorded, registry Adopted / origins Adopted + Created; plan afterwards
+all No change with the names reported; adopt again / unknown customer refused. Runner: `-- adopt-plan <ERP> <template> <label> [detail]`.
+Tests: 28; registry / plan / apply / re-apply / adopt 118 PASS; template groups PASS; golden unchanged; dev has no test rows.
+

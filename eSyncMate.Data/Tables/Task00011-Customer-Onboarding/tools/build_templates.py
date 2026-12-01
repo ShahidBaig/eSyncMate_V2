@@ -40,7 +40,7 @@ BLOCK_ROUTES = {r['routeType']: r for r in BLOCK['routes']}          # route typ
 
 # ---------------------------------------------------------------- the eight templates
 SPEC = {
-    'amazon':   dict(ref='AMA1006',   name='Amazon',              probe='amazonLwa'),
+    'amazon':   dict(ref='AMA1006',   name='Amazon',              probe='amazonLwa', special_warehouses=['DEFAULT']),
     'walmart':  dict(ref='WAL4001MP', name='Walmart',             probe='walmartToken'),
     'target':   dict(ref='TAR6266P',  name='Target Plus',         probe='targetSeller'),
     'lowes':    dict(ref='LOW2221MP', name="Lowe's (Mirakl)",     probe='miraklAccount'),
@@ -238,7 +238,7 @@ def build(key, spec):
     used = {r[s]['connector'] for r in own_routes for s in ('source', 'destination')}
     block_ids = {c['id'] for c in BLOCK['connectors']}
     own_connectors = []
-    for cid in sorted(used - block_ids, key=lambda x: [c['id'] for c in draft['connectors']].index(x) if x in [c['id'] for c in draft['connectors']] else 999):
+    for cid in sorted(used - block_ids, key=lambda x: ([c['id'] for c in draft['connectors']].index(x) if x in [c['id'] for c in draft['connectors']] else 999, x)):   # fixed order
         c = copy.deepcopy(connectors[cid])
         c['name'] = unique_name(generalise(c['name'], erp, label))
         own_connectors.append(c)
@@ -263,6 +263,8 @@ def build(key, spec):
     else:
         note(key, 'no Get Orders route from the customer - no probe')
 
+    if template['warehouses'] and spec.get('special_warehouses'):
+        template['warehouses']['specialIds'] = spec['special_warehouses']
     if not template['warehouses']:
         del template['warehouses']
     with io.open(os.path.join(OUT, key + '.json'), 'w', encoding='utf-8', newline='\n') as f:
