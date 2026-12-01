@@ -86,8 +86,8 @@
       <div class="section-title">
         <mat-icon>account_tree</mat-icon><span>{{ 'onboarding.flowsTitle' | translate }}</span>
         <span class="spacer"></span>
-        <button mat-stroked-button (click)="setFlow(null, true)" [disabled]="!!busy"><mat-icon>play_arrow</mat-icon>{{ 'onboarding.activateAll' | translate }}</button>
-        <button mat-stroked-button (click)="setFlow(null, false)" [disabled]="!!busy"><mat-icon>stop</mat-icon>{{ 'onboarding.deactivateAll' | translate }}</button>
+        <button mat-flat-button class="pill pill-on" (click)="setFlow(null, true)" [disabled]="!!busy"><mat-icon>play_arrow</mat-icon><span>{{ 'onboarding.activateAll' | translate }}</span></button>
+        <button mat-stroked-button class="pill pill-off" (click)="setFlow(null, false)" [disabled]="!!busy"><mat-icon>stop</mat-icon><span>{{ 'onboarding.deactivateAll' | translate }}</span></button>
       </div>
       <p class="hint" *ngIf="!lastCheckPassed"><mat-icon>info</mat-icon>{{ 'onboarding.activateNeedsCheck' | translate }}</p>
       <div class="messages warnings force" *ngIf="forceOffer">
@@ -98,22 +98,30 @@
         </div>
       </div>
 
-      <div class="flow" *ngFor="let f of flows; trackBy: trackByKey">
+      <div class="flow" *ngFor="let f of flows; trackBy: trackByKey" [class.on]="f.status === 'Active'">
         <div class="flow-head">
+          <mat-icon class="flow-icon">{{ f.status === 'Active' ? 'check_circle' : 'pause_circle' }}</mat-icon>
           <span class="flow-name">{{ f.name }}</span>
           <span class="status" [class.active]="f.status === 'Active'">{{ f.status }}</span>
+          <span class="count">{{ f.activeRoutes }} / {{ f.routes.length }} {{ 'onboarding.routesActiveShort' | translate }}</span>
           <span class="spacer"></span>
-          <button mat-button *ngIf="f.status !== 'Active'" (click)="setFlow(f.key, true)" [disabled]="!!busy"><mat-icon>play_arrow</mat-icon>{{ 'onboarding.activate' | translate }}</button>
-          <button mat-button *ngIf="f.status === 'Active'" (click)="setFlow(f.key, false)" [disabled]="!!busy"><mat-icon>stop</mat-icon>{{ 'onboarding.deactivate' | translate }}</button>
+          <button mat-flat-button class="pill pill-on" *ngIf="f.status !== 'Active'" (click)="setFlow(f.key, true)" [disabled]="!!busy">
+            <mat-icon>play_arrow</mat-icon><span>{{ 'onboarding.activate' | translate }}</span>
+          </button>
+          <button mat-stroked-button class="pill pill-off" *ngIf="f.status === 'Active'" (click)="setFlow(f.key, false)" [disabled]="!!busy">
+            <mat-icon>stop</mat-icon><span>{{ 'onboarding.deactivate' | translate }}</span>
+          </button>
         </div>
         <div class="route" *ngFor="let r of f.routes; trackBy: trackByKey">
           <span class="route-name">{{ r.Name }}</span>
-          <span class="schedule">{{ scheduleText(r) }}</span>
+          <span class="schedule"><mat-icon>schedule</mat-icon>{{ scheduleText(r) }}</span>
           <span class="status" [class.active]="r.Status === 'Active'">{{ r.Status }}</span>
-          <span class="job" *ngIf="r.JobID" [matTooltip]="r.JobID">job</span>
+          <span class="job" *ngIf="r.JobID" [matTooltip]="r.JobID"><mat-icon>event_repeat</mat-icon>{{ 'onboarding.scheduled' | translate }}</span>
           <span class="spacer"></span>
-          <button mat-button (click)="testRun(r)" [disabled]="!!busy" [matTooltip]="'onboarding.testRunHint' | translate">
-            <mat-icon>science</mat-icon>{{ 'onboarding.testRun' | translate }}
+          <button mat-stroked-button class="run-now" (click)="testRun(r)" [disabled]="!!busy" [matTooltip]="'onboarding.testRunHint' | translate">
+            <mat-icon *ngIf="!isBusy('test:' + r.ItemKey)">play_circle</mat-icon>
+            <mat-spinner *ngIf="isBusy('test:' + r.ItemKey)" diameter="16"></mat-spinner>
+            <span>{{ (isBusy('test:' + r.ItemKey) ? 'onboarding.running' : 'onboarding.testRun') | translate }}</span>
           </button>
         </div>
       </div>

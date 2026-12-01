@@ -459,3 +459,11 @@ Analyse the lead's two documents and produce one final development plan for revi
   fields (baseUrl2 = Cancel Order only): labels + help, templates 1.0.1 (text only; ZZTEST01 re-apply to 1.0.1 = all No change);
   validator refuses duplicate labels (test); extractor numbers the label of a numbered field; wizard help texts no longer cover
   the next field (subscriptSizing dynamic); list paginator hidden when the list is empty. Golden compare unchanged.
+
+### Step 43: customer page flows section redesigned (user: "Run now" like Flows, colored, friendlier) (2026-12-01)
+- "Test run" -> **Run now** (orange outlined pill as on the Flows screen, play_circle, spinner + "Running..." while it runs);
+  Activate = green pill, Deactivate = red outlined pill (also Activate all / Deactivate all); flow cards with a green (Active)
+  or grey (In-Active) left edge + icon and "x / y routes active"; schedule chips with a clock; "job" -> "scheduled" chip.
+  Texts en / es; help guide and runbook say "Run now". Browser-checked on ZZTEST01 (safe-pointed): run now, forced activate
+  (green edge, 2 / 2, scheduled chips) and deactivate. Wizard credentials overlap (user screenshot was before the earlier fix)
+  re-checked: help texts push the next row down.

@@ -35,10 +35,10 @@ The customer page opens (or: Onboarding list > click the customer).
    connectors in Setup > Connectors for this. SPARS 407 -> SPARS feed set-up (section 1).
 2. Run the check again until all pass.
 
-## 4. Test runs (one route at a time)
+## 4. Run now (one route at a time)
 
-A **Test run** runs the route once NOW, also while it is In-Active (status and schedule stay). The result is in the bell
-and in Logs. Test runs are real: they read from and write to SPARS and the marketplace. Recommended order:
+**Run now** (orange button on each route) runs the route once NOW, also while it is In-Active (status and schedule stay). The result is in the bell
+and in Logs. These runs are real: they read from and write to SPARS and the marketplace. Recommended order:
 
 | Order | Route | Effect | Look at |
 |---|---|---|---|

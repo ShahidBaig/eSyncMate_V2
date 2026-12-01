@@ -137,30 +137,82 @@
 
   .flow {
     border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    margin-bottom: 10px;
+    border-left: 4px solid #cbd5e1;          // grey = In-Active, green = Active
+    border-radius: 10px;
+    margin-bottom: 12px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+
+    &.on { border-left-color: #16a34a; }
 
     .flow-head {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 6px 12px;
+      padding: 8px 14px;
       background: #f8fafc;
       border-bottom: 1px solid #e2e8f0;
 
-      .flow-name { font-weight: 600; }
+      .flow-icon { color: #94a3b8; font-size: 20px; width: 20px; height: 20px; }
+      .flow-name { font-weight: 600; color: #1e293b; }
+      .count { font-size: 12px; color: #64748b; }
     }
+    &.on .flow-head .flow-icon { color: #16a34a; }
 
     .route {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 2px 12px;
+      padding: 6px 14px;
       font-size: 13px;
+      border-bottom: 1px solid #f1f5f9;
 
-      .schedule { color: #64748b; font-size: 12px; }
-      .job { font-size: 11px; color: #3f51b5; border: 1px solid #3f51b5; border-radius: 8px; padding: 0 6px; }
+      &:last-child { border-bottom: none; }
+      &:hover { background: #fffaf5; }
+
+      .route-name { color: #334155; }
+      .schedule {
+        display: inline-flex; align-items: center; gap: 3px;
+        font-size: 11px; color: #475569; background: #f1f5f9; border-radius: 10px; padding: 1px 8px;
+        mat-icon { font-size: 13px; width: 13px; height: 13px; }
+      }
+      .job {
+        display: inline-flex; align-items: center; gap: 3px;
+        font-size: 11px; color: #3f51b5; background: #e8eaf6; border: 1px solid #c5cae9; border-radius: 10px; padding: 0 8px;
+        mat-icon { font-size: 13px; width: 13px; height: 13px; }
+      }
     }
+  }
+
+  // buttons: green Activate, red Deactivate, orange Run now (as on the Flows screen)
+  .pill {
+    border-radius: 16px;
+    height: 32px;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 600;
+    mat-icon { font-size: 18px; width: 18px; height: 18px; margin-right: 2px; }
+  }
+  .pill-on { background: #16a34a !important; color: #fff !important; }
+  .pill-on:hover:not([disabled]) { background: #15803d !important; }
+  .pill-off { color: #dc2626 !important; border: 1.5px solid #dc2626 !important; background: #fff !important; }
+  .pill-off:hover:not([disabled]) { background: #dc2626 !important; color: #fff !important; }
+  .pill[disabled] { background: #e2e8f0 !important; color: #94a3b8 !important; border-color: #e2e8f0 !important; }
+
+  .run-now {
+    border-radius: 16px;
+    height: 30px;
+    padding: 0 14px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #e8834a !important;
+    border: 2px solid #e8834a !important;
+    background: #fff !important;
+    mat-icon { font-size: 18px; width: 18px; height: 18px; margin-right: 2px; }
+    mat-spinner { display: inline-block; margin-right: 6px; vertical-align: middle; }
+    &:hover:not([disabled]) { background: #e8834a !important; color: #fff !important; }
+    &[disabled] { border-color: #cbd5e1 !important; color: #94a3b8 !important; }
   }
 
   .status {

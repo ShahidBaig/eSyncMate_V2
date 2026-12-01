@@ -582,7 +582,7 @@
     "activate": "Activate",
     "deactivate": "Deactivate",
     "activateNeedsCheck": "Activation needs a passed connection check (or a forced activation, which is logged).",
-    "testRun": "Test run",
+    "testRun": "Run now",
     "testRunHint": "Runs this route once now, also when it is In-Active; status and schedule stay. Result in the bell and in Logs.",
     "objectsTitle": "Objects owned by onboarding",
     "origin": "Origin",
@@ -612,6 +612,9 @@
     "changeValuesHint": "New marketplace keys or values: shows the plan first, then applies",
     "changeValuesIntro": "Leave a key empty to keep the stored one. Nothing is written before you apply the plan.",
     "keepStored": "(empty = keep the stored value)",
-    "planChanges": "Show the plan"
+    "planChanges": "Show the plan",
+    "running": "Running...",
+    "scheduled": "scheduled",
+    "routesActiveShort": "routes active"
   }
 }

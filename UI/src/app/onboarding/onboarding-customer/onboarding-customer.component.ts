@@ -8,6 +8,7 @@ import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -31,14 +32,14 @@ import { OnboardingHelpDialogComponent } from '../onboarding-help-dialog/onboard
   styleUrls: ['./onboarding-customer.component.scss'],
   standalone: true,
   imports: [CommonModule, DatePipe, FormsModule, MatCardModule, MatIconModule, MatButtonModule, MatTableModule, MatTooltipModule,
-            MatProgressBarModule, MatCheckboxModule, MatExpansionModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatPaginatorModule, TranslateModule],
+            MatProgressBarModule, MatProgressSpinnerModule, MatCheckboxModule, MatExpansionModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatPaginatorModule, TranslateModule],
 })
 export class OnboardingCustomerComponent implements OnInit {
   erp = '';
   header: any = null;
   objects: any[] = [];
   runs: any[] = [];
-  flows: { key: string; id: number; name: string; status: string; routes: any[] }[] = [];
+  flows: { key: string; id: number; name: string; status: string; routes: any[]; activeRoutes: number }[] = [];
   routes: any[] = [];
   objectsDS = new MatTableDataSource<any>([]);
   runsDS = new MatTableDataSource<any>([]);
@@ -122,7 +123,7 @@ export class OnboardingCustomerComponent implements OnInit {
     this.flows = this.objects.filter(o => o.ObjectType === 'Flow').map(f => ({
       key: f.ItemKey, id: f.ObjectId, name: f.Name, status: f.Status,
       routes: this.objects.filter(d => d.ObjectType === 'FlowDetail' && d.DetailFlowId === f.ObjectId).map(d => routesById.get(d.DetailRouteId)).filter(r => !!r),
-    }));
+    })).map(f => ({ ...f, activeRoutes: f.routes.filter((r: any) => r.Status === 'Active').length }));
   }
 
   // ---------------------------------------------------------------- checks

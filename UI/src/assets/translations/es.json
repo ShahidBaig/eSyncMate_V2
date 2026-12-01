@@ -553,7 +553,7 @@
     "activate": "Activar",
     "deactivate": "Desactivar",
     "activateNeedsCheck": "La activación necesita una comprobación de conexión aprobada (o una activación forzada, que queda registrada).",
-    "testRun": "Prueba",
+    "testRun": "Ejecutar ahora",
     "testRunHint": "Ejecuta esta ruta una vez ahora, también si está Inactiva; estado y horario no cambian. Resultado en la campana y en Logs.",
     "objectsTitle": "Objetos de la incorporación",
     "origin": "Origen",
@@ -583,6 +583,9 @@
     "changeValuesHint": "Nuevas claves o valores del marketplace: muestra antes el plan, después aplica",
     "changeValuesIntro": "Deje una clave vacía para conservar la guardada. No se escribe nada antes de aplicar el plan.",
     "keepStored": "(vacío = conservar el valor guardado)",
-    "planChanges": "Ver el plan"
+    "planChanges": "Ver el plan",
+    "running": "Ejecutando...",
+    "scheduled": "programada",
+    "routesActiveShort": "rutas activas"
   }
 }
