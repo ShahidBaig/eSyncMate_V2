@@ -172,7 +172,7 @@ namespace eSyncMate.Processor.Controllers
             int l_RouteId = l_Row.Id;
             string l_JobId = BackgroundJob.Enqueue(() => l_Engine.ExecuteTestRunWithNotification(l_RouteId, l_Notification));
 
-            string l_Message = $"Test run of \"{l_Row.Name}\" ({l_Row.Status}) queued; see the bell / Logs for the result.";
+            string l_Message = $"Run now: \"{l_Row.Name}\" ({l_Row.Status}) queued; see the bell / Logs for the result.";
             l_Registry.FinishRun(l_Run, ProvisioningRegistry.RunSuccess, l_Message + $" Job {l_JobId}.");
             return new Answer { Message = l_Message, Data = new { RouteId = l_RouteId, NotificationId = l_Notification, JobId = l_JobId } };
         }

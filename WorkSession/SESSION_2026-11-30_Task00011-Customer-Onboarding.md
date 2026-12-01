@@ -475,3 +475,10 @@ Analyse the lead's two documents and produce one final development plan for revi
 - Adopt: hint "Click a customer to plan its adoption", arrow / radio mark per row, selected row clearly marked (on the cells:
   the table paints over a row colour), form card with orange edge "Adopt <ERP> · <CODE> · routes / flows", scrolls into view,
   wider Template field, green Adopt button. Browser-checked (MIC1300MP plan only, Cancel); no real customer adopted.
+
+### Step 45: customer page Objects and History made readable (user: "check objects and history UI") (2026-12-01)
+- Objects: filter chips by type with counts (All 35 · Customer · Partner group · Connector · Route · Flow · Flow row · Ship node),
+  coloured type chips with icons, "-" for rows without a status (connectors), Status / Origin / version as chips.
+- History: icon + colour per action (Plan, Apply, Re-apply, Adopt, Check, Run now, Activate, Deactivate); "TestRun" shows as
+  "Run now"; the API summary now reads "Run now: ... queued" (was "Test run of"). Lookups in maps, no template functions.
+- Browser-checked on ZZTEST01 (Route filter -> 8 of 8; history icons). OnboardingApi + CustomerPage tests pass.

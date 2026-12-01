@@ -61,6 +61,17 @@ export class OnboardingCustomerComponent implements OnInit {
   restoreChanged = false;
 
   readonly objectColumns = ['objectType', 'name', 'status', 'origin', 'version', 'row'];
+
+  // objects: icon / label per type and a filter by type; history: icon / label per action (lookups, not template functions)
+  readonly typeIcon: { [type: string]: string } = { Customer: 'person', PartnerGroup: 'groups', Connector: 'cable', Route: 'alt_route',
+    Flow: 'account_tree', FlowDetail: 'subdirectory_arrow_right', ShipNode: 'warehouse', Setting: 'tune' };
+  readonly typeLabel: { [type: string]: string } = { PartnerGroup: 'Partner group', FlowDetail: 'Flow row', ShipNode: 'Ship node' };
+  readonly actionIcon: { [action: string]: string } = { Plan: 'fact_check', Apply: 'add_task', ReApply: 'sync', Adopt: 'how_to_reg',
+    Check: 'network_check', TestRun: 'play_circle', Activate: 'play_arrow', Deactivate: 'stop' };
+  readonly actionLabel: { [action: string]: string } = { ReApply: 'Re-apply' };
+  private readonly typeOrder = ['Customer', 'PartnerGroup', 'Connector', 'Route', 'Flow', 'FlowDetail', 'ShipNode', 'Setting'];
+  typeFilter = '';
+  typeCounts: { type: string; count: number }[] = [];
   readonly runColumns = ['startedDate', 'action', 'result', 'summary'];
 
   constructor(private onboarding: OnboardingService, private toast: NgToastService, private route: ActivatedRoute, private router: Router, private dialog: MatDialog) {}
@@ -80,6 +91,13 @@ export class OnboardingCustomerComponent implements OnInit {
         this.objects = data.objects || data.Objects || [];
         this.runs = data.runs || data.Runs || [];
         this.objectsDS.data = this.objects;
+        this.objectsDS.filterPredicate = (o: any, type: string) => !type || o.ObjectType === type;
+        const counts = new Map<string, number>();
+        this.objects.forEach(o => counts.set(o.ObjectType, (counts.get(o.ObjectType) || 0) + 1));
+        this.typeCounts = [...counts.entries()].map(([type, count]) => ({ type, count }))
+          .sort((a, b) => this.rank(a.type) - this.rank(b.type));
+        if (this.typeFilter && !counts.has(this.typeFilter)) this.typeFilter = '';
+        this.objectsDS.filter = this.typeFilter;
         this.runsDS.data = this.runs;
         if (!this.header) { this.error(null, `${this.erp} is not under onboarding.`); return; }
         this.lastCheckPassed = (this.runs.find(r => r.Action === 'Check' && r.Result !== 'Running')?.Result) === 'Success';
@@ -225,6 +243,19 @@ export class OnboardingCustomerComponent implements OnInit {
     if (r.FrequencyType === 'Daily') return `daily at ${r.ExecutionTime}`;
     return `${r.FrequencyType || ''} ${r.ExecutionTime || ''}`.trim();
   }
+
+  setTypeFilter(type: string): void {
+    this.typeFilter = type;
+    this.objectsDS.filter = type;
+    this.objectsDS.paginator?.firstPage();
+  }
+
+  private rank(type: string): number {
+    const i = this.typeOrder.indexOf(type);
+    return i < 0 ? this.typeOrder.length : i;
+  }
+
+  trackByType = (_: number, c: { type: string }) => c.type;
 
   isBusy(what: string): boolean {
     return this.busy === what;

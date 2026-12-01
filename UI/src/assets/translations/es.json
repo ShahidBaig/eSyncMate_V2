@@ -591,6 +591,7 @@
     "available": "disponible",
     "updateHint": "Hay una versión más nueva de la plantilla: abra el cliente y use Reaplicar plantilla (el plan muestra qué cambia).",
     "openCustomer": "Abrir la página del cliente",
-    "adoptPick": "Haga clic en un cliente para planificar su adopción"
+    "adoptPick": "Haga clic en un cliente para planificar su adopción",
+    "all": "Todos"
   }
 }
