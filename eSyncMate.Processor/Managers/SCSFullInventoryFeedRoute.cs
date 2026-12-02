@@ -23,9 +23,12 @@ namespace eSyncMate.Processor.Managers
         private const int EmptyResponseWaitMs = 3000;
 
         // SPARS: Success false, Code 407 "No items are configured against provided Customer ID." - the customer has no
-        // inventory feed in SPARS. The run is an error and nothing is acknowledged. Only this code: what SPARS answers a
-        // Differential feed with nothing changed is not known, so every other Success false stays as it was (and is logged).
+        // inventory feed in SPARS. The run is an error and nothing is acknowledged. Every other Success false stays as it was (and is logged).
         private const int SparsNoItemsConfiguredCode = 407;
+
+        // SPARS uses the same Code 407 for a Differential feed with nothing changed since the last pull:
+        // "No records exists for Differential-Feed of [WKE1000]". That is not an error: the run ends Completed with nothing to save.
+        private const string SparsNoDifferentialRecordsText = "No records exist";
 
         public  static void Execute(IConfiguration config, Routes route)
         {
@@ -147,6 +150,8 @@ namespace eSyncMate.Processor.Managers
 
                 l_TempData.Dispose();
 
+                bool l_NoChanges = false;
+
                 if (l_SourceConnector.ConnectivityType == ConnectorTypesEnum.Rest.ToString())
                 {
                     int l_EmptyResponses = 0;
@@ -187,6 +192,14 @@ namespace eSyncMate.Processor.Managers
 
                             if (!l_SCSInventory.Success && l_SCSInventory.Code == SparsNoItemsConfiguredCode)
                             {
+                                // Differential feed, nothing changed: no data, no destination SP, no acknowledgement
+                                if (route.TypeId == Convert.ToInt32(RouteTypesEnum.SCSDifferentialInventoryFeed)
+                                    && (l_SCSInventory.Message ?? string.Empty).Contains(SparsNoDifferentialRecordsText, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    l_NoChanges = true;
+                                    break;
+                                }
+
                                 // asking again cannot help, and the catch below must not retry it
                                 l_Refused = true;
 
@@ -288,10 +301,13 @@ namespace eSyncMate.Processor.Managers
                     }
 
                     // one line per run in the route log (Info / Debug lines are not saved)
-                    route.SaveLog(LogTypeEnum.RouteInfo, $"ERP inventory for [{l_SourceConnector.CustomerID}] batch [{l_InventoryBatchWise.BatchID}]: {l_PagesRead} page(s) with {l_ItemsRead} item(s) received from SPARS.", string.Empty, userNo);
+                    if (l_NoChanges)
+                        route.SaveLog(LogTypeEnum.RouteInfo, $"ERP inventory for [{l_SourceConnector.CustomerID}] batch [{l_InventoryBatchWise.BatchID}]: no inventory changes in SPARS since the last pull ({l_SCSInventory?.Message}). Nothing to save.", string.Empty, userNo);
+                    else
+                        route.SaveLog(LogTypeEnum.RouteInfo, $"ERP inventory for [{l_SourceConnector.CustomerID}] batch [{l_InventoryBatchWise.BatchID}]: {l_PagesRead} page(s) with {l_ItemsRead} item(s) received from SPARS.", string.Empty, userNo);
                 }
 
-                if (l_DestinationConnector.ConnectivityType == ConnectorTypesEnum.SqlServer.ToString())
+                if (!l_NoChanges && l_DestinationConnector.ConnectivityType == ConnectorTypesEnum.SqlServer.ToString())
                 {
                     DBConnector connection = new DBConnector(l_DestinationConnector.ConnectionString);
                     DataTable l_Data = new DataTable();
