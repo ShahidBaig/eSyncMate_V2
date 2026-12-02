@@ -534,3 +534,14 @@ Analyse the lead's two documents and produce one final development plan for revi
 - Tests: OnboardingApiTests, CustomerPageTests, TestRunTests ALL PASSED. Browser (Claude in Chrome) on ZZTEST01 (safe-pointed again
   first): route on (forced) -> Partly active 1/3 + Run now enabled only there -> Run now queued -> flow Activate -> 3/3 -> one route
   off -> 2/3 -> flow Deactivate -> all In-Active, no JobID. GIF onboarding_per_route_activate.gif (browser downloads).
+
+### Step 50: RELEASE - merged to main, Release11 built (2026-12-02)
+- User: "go ahead with the release".
+- Final tests on dev: 3 batches = 484 PASS, 0 FAIL (all groups); `golden compare` = NO DIFFERENCES. Dev left clean (only ZZTEST01, 0 active routes).
+- `main` fast-forwarded to SF-00011 and pushed: 30f93d6..489ff26.
+- Local dev appsettings / CommonUtils.cs stashed for the build and restored afterwards (never committed).
+- `D:\Deployment\BIZMATE\Release11`: `api` (462 files; SetRouteStatus / activateRoute / ExecuteTestRun in both api and api\RouteWorker
+  Processor.dll; appsettings x3 + web.config identical to Release10), `ui` (base href /eSyncMate, web.config DisableCache, onboarding in bundle),
+  `eSyncMate\api.zip` (76 MB), `eSyncMate\ui.zip` (2.4 MB), `eSyncMate\scripts` = ClientRelease Step00..Step11 + runbooks, `README_Release11.txt`.
+- Only fill at the client: Step09 `@User` (who gets the Developer role). Step10 optional.
+- Client part (user): backup -> Step00 -> Step01..Step11 each Verify OK -> API (with RouteWorker) -> UI -> smoke test, watch first runs.
