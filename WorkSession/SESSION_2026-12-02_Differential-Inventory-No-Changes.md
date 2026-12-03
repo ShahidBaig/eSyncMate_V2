@@ -31,3 +31,10 @@ Route 158 "Shopify - Fetch Differential Inventory from ERP" (WKE1000) showed "Er
 - **Files changed**: `eSyncMate.Processor/Managers/LowesASNShipmentNotificationRoute.cs` - new `ToInvoiceReference()` keeps only
   0-9 a-z A-Z _ - (both the route and the Re-Transmit path); tracking_number unchanged. Build 0 errors.
 - After deployment: Re-Process order 798082. Not in Release12 (built before this fix) - goes into Release13.
+
+### Step 4 (2026-12-03): Release12 confirmed, Release13 built
+- User deployed Release12 on 12/03 after 2 AM; route 158 has no exceptions after that (the 12 AM / 2 AM errors show line 193 = old code).
+- Lowe's order 798082 tracking was "6003 7038 1083" (spaces) - confirmed by query.
+- `D:\Deployment\BIZMATE\Release13` from main 93cd103: api.zip (462 files, both fixes in api and api\RouteWorker DLLs,
+  config identical to Release12) + README_Release13.txt. Not deployed yet.
+- Metropolitan Warehouse & Delivery -> sent to Lowe's as FDEG (SP_OrdersData ELSE branch): waiting for Majid, not implemented.
