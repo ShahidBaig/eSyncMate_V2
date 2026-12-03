@@ -120,7 +120,7 @@ namespace eSyncMate.Processor.Managers
                             LowesShipment_Lines = new LowesShipment_Lines();
 
                             l_LowesShipment.order_id = l_VRow["OrderNumber"].ToString();
-                            l_LowesShipment.invoice_reference = l_VRow["TrackingNo"].ToString();
+                            l_LowesShipment.invoice_reference = ToInvoiceReference(l_VRow["TrackingNo"].ToString());
                             l_LowesShipment.tracking.carrier_code = l_VRow["LevelOfService"].ToString();
                             l_LowesShipment.tracking.carrier_name = l_VRow["LevelOfService"].ToString();
                             l_LowesShipment.tracking.tracking_number = l_VRow["TrackingNo"].ToString();
@@ -347,7 +347,7 @@ namespace eSyncMate.Processor.Managers
                             LowesShipment_Lines = new LowesShipment_Lines();
 
                             l_LowesShipment.order_id = l_VRow["OrderNumber"].ToString();
-                            l_LowesShipment.invoice_reference = l_VRow["TrackingNo"].ToString();
+                            l_LowesShipment.invoice_reference = ToInvoiceReference(l_VRow["TrackingNo"].ToString());
                             l_LowesShipment.tracking.carrier_code = l_VRow["LevelOfService"].ToString();
                             l_LowesShipment.tracking.carrier_name = l_VRow["LevelOfService"].ToString();
                             l_LowesShipment.tracking.tracking_number = l_VRow["TrackingNo"].ToString();
@@ -474,6 +474,14 @@ namespace eSyncMate.Processor.Managers
             {
                 l_dataTable.Dispose();
             }
+        }
+
+        // Lowe's (Mirakl) refuses the whole shipment unless invoice_reference matches [0-9a-zA-Z_-]* (HTTP 400).
+        // The tracking number from SPARS can hold spaces, dots, commas or line breaks, so only allowed characters are kept here;
+        // tracking.tracking_number still goes out exactly as SPARS sent it.
+        private static string ToInvoiceReference(string? p_TrackingNo)
+        {
+            return new string((p_TrackingNo ?? string.Empty).Where(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-').ToArray());
         }
     }
 }

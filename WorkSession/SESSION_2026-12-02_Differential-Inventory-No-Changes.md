@@ -20,3 +20,14 @@ Route 158 "Shopify - Fetch Differential Inventory from ERP" (WKE1000) showed "Er
   skip the destination SP and the acknowledgement, batch Completed. Any other 407 (and 407 on a Full feed) stays an error.
 - **Build**: Processor and RouteWorker Release build, 0 errors. No automated test drives this route.
 - **Release**: user decision - not today (client peak hours); goes out with the next release.
+
+### Step 2 (2026-12-03): Release12 built
+- `D:\Deployment\BIZMATE\Release12` from main 2cdd804: api.zip (462 files) + README_Release12.txt. API only. Not deployed yet.
+
+### Step 3 (2026-12-03): Lowe's ASN 400 "invoiceReference must match [0-9a-zA-Z_-]*"
+- Order 798082 (LOW2221MP, PO 422120195-A) in Asn Error: Mirakl refused shipments[0].invoiceReference.
+- Cause: `LowesASNShipmentNotificationRoute` sends the SPARS TrackingNo as invoice_reference; that tracking number holds
+  a character Mirakl does not allow (exact value not seen yet - client site not reachable from home).
+- **Files changed**: `eSyncMate.Processor/Managers/LowesASNShipmentNotificationRoute.cs` - new `ToInvoiceReference()` keeps only
+  0-9 a-z A-Z _ - (both the route and the Re-Transmit path); tracking_number unchanged. Build 0 errors.
+- After deployment: Re-Process order 798082. Not in Release12 (built before this fix) - goes into Release13.
