@@ -38,3 +38,11 @@ Route 158 "Shopify - Fetch Differential Inventory from ERP" (WKE1000) showed "Er
 - `D:\Deployment\BIZMATE\Release13` from main 93cd103: api.zip (462 files, both fixes in api and api\RouteWorker DLLs,
   config identical to Release12) + README_Release13.txt. Not deployed yet.
 - Metropolitan Warehouse & Delivery -> sent to Lowe's as FDEG (SP_OrdersData ELSE branch): waiting for Majid, not implemented.
+
+### Step 5 (2026-12-04): Release13 deployed, checks, eTaskage
+- Release12 + Release13 deployed at the client. Route 158: last exception 12/03 02:00 AM (old code), none after.
+- Order 798082: Re-Process -> SYNCED (grid "Shipped" = VW_Orders.DisplayStatus from quantities). Route 82 (*/25) ran 12:50 PM ET and sent
+  invoice_reference "600370381083" - no 400. Lowe's answered shipment_errors "order status must be 'SHIPPING' but it is 'SHIPPED'" =
+  already shipped in the Lowe's portal. Majid to confirm.
+- Found, not changed: Lowes ASN route logs "ASN Created" on any HTTP 200 even with shipment_errors; carrier FDEG for Metropolitan.
+- eTaskage task #6 (id 1885): comments 2942 (Release12/13) and 2943 (798082 follow-up).
