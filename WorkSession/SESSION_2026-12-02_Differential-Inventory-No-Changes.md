@@ -58,3 +58,14 @@ Route 158 "Shopify - Fetch Differential Inventory from ERP" (WKE1000) showed "Er
 - Lowe's portal (user screenshot) for 422120195-A: shipped by hand 12/03 11:21 AM, carrier Metropolitan, tracking 6003 7038 1083.
 - Carrier correction (portal for 796482/797844 + Metropolitan mapping in SP_OrdersData): ON HOLD per Majid.
 - eTaskage #13 "Bug Lowes" (id 2096): comment 2946 with the full Lowe's summary.
+
+### Step 8 (2026-12-04): Amazon AMA1000 (Pacific Rugs) ASN errors - credentials, not code
+- 5 orders in Asn Error: 799949, 800305, 801143, 802072, 802073. AMA1000 ASNs fine up to 12/02 (0 errors); AMA1005/AMA1006 fine on 12/03.
+- 12/03 07:50-08:50: "The LWA secret token you provided has expired" (AMA1000 client secret expired).
+- Credentials updated between 08:50 and 12:50 -> from 12:50 every ASN: InvalidInput "Value 'amzn1.swa.A2MYQVBOMVK2ZL' at 'merchantId'
+  failed to satisfy ^[a-zA-Z0-9]{1,50}$". merchantId is not in our request (body = marketplaceId + packageDetail); Amazon derives it from the token.
+- Connectors 182 (Get Orders, works) and 192 (Create ASN) have identical credentials (user compared).
+- Plan: Re-Process 802073 and read its files after the next run (grid "Shipped" after Re-Process = quantities, not proof);
+  if still failing -> Majid gets a new refresh token for app ...13f94f3c from the Pacific Rugs seller account, put in Token Secret of
+  connectors 182, 189, 191, 192 only; if still failing -> Amazon SP-API support case. Afterwards rotate the client secret (it was pasted in chat).
+- No code change.
