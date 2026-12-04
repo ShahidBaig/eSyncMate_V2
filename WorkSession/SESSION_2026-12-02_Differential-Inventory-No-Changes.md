@@ -72,3 +72,16 @@ Route 158 "Shopify - Fetch Differential Inventory from ERP" (WKE1000) showed "Er
 - 12/04 09:41 ET: user ran the UPDATE at the client -> 4 AMA1000 orders set to SHIPPED (111-2716442-2184200, 112-4932301-9090660,
   112-1845817-0136231, 114-8363922-8561824). Their ASN never reached Amazon: tracking to be confirmed by hand in Seller Central.
   799949 (112-6702159-7506619) not in the list - still Asn Error. Refresh token from Majid still pending.
+
+### Step 9 (2026-12-04): AMA1000 inventory upload silent since 12/03 ~12:15 + logging fix on main
+- Upload batches per Amazon customer since 12/01: AMA1005 / AMA1006 / MOR4778 every upload with items; AMA1000 12/02 62/69,
+  12/03 1/68 (only 12:01, 36,418 items), 12/04 0/26 - but every batch "Completed".
+- Route log (Upload Warehouse-Wise Inventory): "Response status code does not indicate success: 400." once per chunk = Amazon
+  createFeedDocument 400 (EnsureSuccessStatusCode dropped Amazon's body). Ship nodes fine (L10..L70 + DEFAULT). Get Orders works.
+  Likely the same cause as the ASN merchantId error (seller resolved from the token as amzn1.swa.A2MYQVBOMVK2ZL).
+- **Files changed**: new `eSyncMate.Processor/Managers/AmazonApiException.cs` (EnsureSuccess keeps HTTP status + Amazon's answer,
+  max 2000 chars, never the request); `AmazonUploadWarehouseWiseInventoryRoute.cs` + `AmazonUploadInventoryRoute.cs`: token /
+  createFeedDocument / createFeed use it, route log details = Amazon's answer, refused document upload logged, ProcessItems returns
+  bool, run summary "x of y chunks were not sent" (Error log), all chunks failed -> batch Error (was Completed). Item statuses,
+  chunking, pauses unchanged. `eSyncMate.Processor.Tests/Program.cs`: AmazonApiErrorTests (6 PASS) + AmazonTokenTests still PASS.
+- Builds: Processor + RouteWorker Release, 0 errors. Not run against Amazon (dev connectors hold live credentials). Not released (next = Release14).

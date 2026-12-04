@@ -354,11 +354,41 @@ if (RunGroup("CustomerPageTests")) CustomerPageTests();
 if (RunGroup("AdoptLiveTests")) AdoptLiveTests();
 if (RunGroup("RemoveProvisionedTests")) RemoveProvisionedTests();
 if (RunGroup("ReleaseFolderTests")) ReleaseFolderTests();
+if (RunGroup("AmazonApiErrorTests")) await AmazonApiErrorTests();
 
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
 
 return failures;
+
+// ── Task 00006: an Amazon call that fails keeps Amazon's answer (the upload routes used to log only "400") ──
+async Task AmazonApiErrorTests()
+{
+    Console.WriteLine();
+    Console.WriteLine("== [00006] AmazonApiException keeps Amazon's answer ==");
+
+    const string l_AmazonBody = "{\"errors\":[{\"code\":\"InvalidInput\",\"message\":\"merchantId\"}]}";
+
+    using HttpResponseMessage l_Ok = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
+    bool l_OkPassed = true;
+    try { await eSyncMate.Processor.Managers.AmazonApiException.EnsureSuccess(l_Ok, "createFeedDocument"); }
+    catch (Exception) { l_OkPassed = false; }
+    Check("200 does not throw", l_OkPassed);
+
+    using HttpResponseMessage l_Bad = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(l_AmazonBody) };
+    Exception? l_Caught = null;
+    try { await eSyncMate.Processor.Managers.AmazonApiException.EnsureSuccess(l_Bad, "createFeedDocument"); }
+    catch (Exception ex) { l_Caught = ex; }
+
+    Check("400 throws AmazonApiException", l_Caught is eSyncMate.Processor.Managers.AmazonApiException, l_Caught?.GetType().Name ?? "no exception");
+    Check("message names the step and status", l_Caught?.Message == "Amazon createFeedDocument failed: HTTP 400", l_Caught?.Message ?? "");
+    Check("details = Amazon's answer", eSyncMate.Processor.Managers.AmazonApiException.DetailsOf(l_Caught!, "fallback") == l_AmazonBody);
+    Check("other exceptions keep the fallback", eSyncMate.Processor.Managers.AmazonApiException.DetailsOf(new Exception("x"), "fallback") == "fallback");
+
+    using HttpResponseMessage l_Long = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(new string('x', 5000)) };
+    try { await eSyncMate.Processor.Managers.AmazonApiException.EnsureSuccess(l_Long, "createFeed (submit)"); }
+    catch (eSyncMate.Processor.Managers.AmazonApiException ex) { Check("long answer cut to 2000 characters", ex.ResponseBody.Length == 2000, ex.ResponseBody.Length.ToString()); }
+}
 
 // ── Task 00011 [P1-01]: marketplace code of a customer decides its warehouse mapping table (dev database, read only) ──
 void MarketplaceTests()

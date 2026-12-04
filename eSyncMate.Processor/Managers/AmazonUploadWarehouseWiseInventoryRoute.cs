@@ -117,17 +117,29 @@ namespace eSyncMate.Processor.Managers
                     var tables = l_data.AsEnumerable().ToChunks(chunkSize)
                         .Select(rows => rows.CopyToDataTable()).ToList();
 
+                    int l_FailedChunks = 0;
+
                     foreach (var table in tables)
                     {
                         var itemsThread = new AmazonProcessItemsWarehousewiseThread(
                            table, route, feed, l_DestinationConnector, l_SourceConnector, userNo, l_InventoryBatchWise.BatchID, ShipNodedataTable, l_LogTable, l_LogCols
                        );
 
-                        itemsThread.ProcessItems().GetAwaiter().GetResult();
+                        if (!itemsThread.ProcessItems().GetAwaiter().GetResult())
+                            l_FailedChunks++;
 
                         Thread.Sleep(TimeSpan.FromMinutes(1));
                     }
-                    
+
+                    // Task 00006: a run where Amazon refused every chunk is an Error, not Completed
+                    if (l_FailedChunks > 0)
+                    {
+                        route.SaveLog(LogTypeEnum.Error, $"{l_FailedChunks} of {tables.Count} chunks were not sent to Amazon ({l_data.Rows.Count} items in this run). See the errors above.", string.Empty, userNo);
+
+                        if (l_FailedChunks == tables.Count)
+                            throw new Exception($"No chunk was sent to Amazon ({tables.Count} chunks, {l_data.Rows.Count} items).");
+                    }
+
 
 
                     //if (l_data.Rows.Count <= 100)
@@ -258,7 +270,8 @@ namespace eSyncMate.Processor.Managers
             this.logCols              = logCols;
         }
 
-        public async Task ProcessItems()
+        /// <summary>Sends one chunk to Amazon. Task 00006: returns false when Amazon did not get the chunk (errors are in the route log).</summary>
+        public async Task<bool> ProcessItems()
         {
             AmazonCreateDocumentResponseModel l_AmazonCreateDocumentResponseModel = new AmazonCreateDocumentResponseModel();
             RestResponse sourceResponse = new RestResponse();
@@ -296,10 +309,10 @@ namespace eSyncMate.Processor.Managers
                 }
                 catch (Exception ex)
                 {
-
-                    this.route.SaveLog(LogTypeEnum.Error, ex.Message, documentCreateResponse, userNo);
+                    // Task 00006: Amazon's answer in the details (it used to be only "Response status code does not indicate success: 400.")
+                    this.route.SaveLog(LogTypeEnum.Error, ex.Message, AmazonApiException.DetailsOf(ex, documentCreateResponse), userNo);
                 }
-                
+
 
                 if (!string.IsNullOrWhiteSpace(jsonrequest))
                 {
@@ -308,6 +321,10 @@ namespace eSyncMate.Processor.Managers
                     var createUploadDocument = UploadDocument(feedUrl, jsonrequest).GetAwaiter().GetResult();
 
                     this.route.SaveData("JSON-RVD", 0, createUploadDocument.ToString(), userNo);
+
+                    // Task 00006: a refused document upload was never reported
+                    if ((int)createUploadDocument < 200 || (int)createUploadDocument > 299)
+                        this.route.SaveLog(LogTypeEnum.Error, $"Amazon feed document upload failed: HTTP {(int)createUploadDocument}", string.Empty, userNo);
 
                     this.route.SaveData("JSON-SNT", 0, jsonrequest, userNo);
 
@@ -324,8 +341,7 @@ namespace eSyncMate.Processor.Managers
                     }
                     catch (Exception ex)
                     {
-
-                        this.route.SaveLog(LogTypeEnum.Error, ex.Message, submitFeedResponse, userNo);
+                        this.route.SaveLog(LogTypeEnum.Error, ex.Message, AmazonApiException.DetailsOf(ex, submitFeedResponse), userNo);
                     }
 
                     this.route.SaveData("JSON-RVD", 0, submitFeedResponse, this.userNo);
@@ -370,12 +386,18 @@ namespace eSyncMate.Processor.Managers
                             this.logCols,
                             "Synced");
                     }
+
+                    // the items were handed over as before; the chunk counts as sent only when Amazon returned a feed id
+                    return !string.IsNullOrWhiteSpace(feedId);
                 }
+
+                // create document / feed build failed (logged above): nothing was sent
+                return false;
             }
             catch (Exception ex)
             {
-                this.route.SaveLog(LogTypeEnum.Error, ex.Message, string.Empty, userNo);
-                
+                this.route.SaveLog(LogTypeEnum.Error, ex.Message, AmazonApiException.DetailsOf(ex), userNo);
+
                 if (!string.IsNullOrEmpty(this.logTable))
                 {
                     SCSInventoryFeed.BulkInsertToLogTable(
@@ -387,6 +409,8 @@ namespace eSyncMate.Processor.Managers
                         this.logCols,
                         "Error");
                 }
+
+                return false;
             }
         }
 
@@ -725,7 +749,7 @@ namespace eSyncMate.Processor.Managers
                 content.Headers.ContentType = new MediaTypeHeaderValue("application/x-www-form-urlencoded");
                 request.Content = content;
                 var response = await HttpClient.SendAsync(request);
-                response.EnsureSuccessStatusCode();
+                await AmazonApiException.EnsureSuccess(response, "token request");
 
                 string responseContent = await response.Content.ReadAsStringAsync();
                 JObject jsonResponse = JObject.Parse(responseContent);
@@ -779,7 +803,7 @@ namespace eSyncMate.Processor.Managers
             req.Content = new StringContent(body.ToString(), Encoding.UTF8, "application/json");
 
             var res = await HttpClient.SendAsync(req);
-            res.EnsureSuccessStatusCode();
+            await AmazonApiException.EnsureSuccess(res, "createFeedDocument");
             return JObject.Parse(await res.Content.ReadAsStringAsync());
         }
         //async static Task<JObject> CreateDocument(string token, string l_baseurl, bool useGzip = false)
@@ -886,7 +910,7 @@ namespace eSyncMate.Processor.Managers
 
                 var response = await HttpClient.SendAsync(request);
 
-                response.EnsureSuccessStatusCode();
+                await AmazonApiException.EnsureSuccess(response, "createFeed (submit)");
 
                 string responseContent = await response.Content.ReadAsStringAsync();
 
