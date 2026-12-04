@@ -46,3 +46,9 @@ Route 158 "Shopify - Fetch Differential Inventory from ERP" (WKE1000) showed "Er
   already shipped in the Lowe's portal. Majid to confirm.
 - Found, not changed: Lowes ASN route logs "ASN Created" on any HTTP 200 even with shipment_errors; carrier FDEG for Metropolitan.
 - eTaskage task #6 (id 1885): comments 2942 (Release12/13) and 2943 (798082 follow-up).
+
+### Step 6 (2026-12-04): all 11 Lowe's orders with the invoiceReference error
+- All LOW2221MP (Metropolitan tracking numbers with spaces). Resent 03:00 client time: 796482 + 797844 accepted; 792369, 793266, 794465,
+  797507, 798082 already SHIPPED in the Lowe's portal. Still ASNERROR (to Re-Process): 787559, 787733, 787938, 788314.
+- Open for Majid: tracking on the 5 portal-shipped POs; Lowe's carrier code for Metropolitan (all sent as FDEG).
+- eTaskage #6 comment 2944.
