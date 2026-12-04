@@ -85,3 +85,11 @@ Route 158 "Shopify - Fetch Differential Inventory from ERP" (WKE1000) showed "Er
   bool, run summary "x of y chunks were not sent" (Error log), all chunks failed -> batch Error (was Completed). Item statuses,
   chunking, pauses unchanged. `eSyncMate.Processor.Tests/Program.cs`: AmazonApiErrorTests (6 PASS) + AmazonTokenTests still PASS.
 - Builds: Processor + RouteWorker Release, 0 errors. Not run against Amazon (dev connectors hold live credentials). Not released (next = Release14).
+- 12/04 ~10:15 ET: user updated the AMA1000 refresh token -> upload batch (220,000 items) sending again, items SYNCED from 10:22.
+  Open: feed ids for the batch, ASN test with Re-Process of 799949, client secret rotation.
+- Feed check: batch 9ac310d4 (12/04 10:20) got 13 feed ids from Amazon (NEW, status route to complete them).
+
+### Step 10 (2026-12-04): Release14 built
+- `D:\Deployment\BIZMATE\Release14` from main bb4503f (dev config stashed and popped): api 462 files, eSyncMate\api.zip 76.1 MB,
+  README_Release14.txt. AmazonApiException in both api and api\RouteWorker eSyncMate.Processor.dll; appsettings x3 + web.config
+  identical to Release13. API only. Not deployed yet.
