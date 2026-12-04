@@ -69,3 +69,6 @@ Route 158 "Shopify - Fetch Differential Inventory from ERP" (WKE1000) showed "Er
   if still failing -> Majid gets a new refresh token for app ...13f94f3c from the Pacific Rugs seller account, put in Token Secret of
   connectors 182, 189, 191, 192 only; if still failing -> Amazon SP-API support case. Afterwards rotate the client secret (it was pasted in chat).
 - No code change.
+- 12/04 09:41 ET: user ran the UPDATE at the client -> 4 AMA1000 orders set to SHIPPED (111-2716442-2184200, 112-4932301-9090660,
+  112-1845817-0136231, 114-8363922-8561824). Their ASN never reached Amazon: tracking to be confirmed by hand in Seller Central.
+  799949 (112-6702159-7506619) not in the list - still Asn Error. Refresh token from Majid still pending.
