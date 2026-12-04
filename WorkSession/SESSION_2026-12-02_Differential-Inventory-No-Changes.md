@@ -52,3 +52,9 @@ Route 158 "Shopify - Fetch Differential Inventory from ERP" (WKE1000) showed "Er
   797507, 798082 already SHIPPED in the Lowe's portal. Still ASNERROR (to Re-Process): 787559, 787733, 787938, 788314.
 - Open for Majid: tracking on the 5 portal-shipped POs; Lowe's carrier code for Metropolitan (all sent as FDEG).
 - eTaskage #6 comment 2944.
+
+### Step 7 (2026-12-04): last 4 orders reprocessed, portal check, eTaskage #13
+- 787559, 787733, 787938, 788314 were outside the default From Date (11/27); Re-Processed in the browser on user's go -> SYNCED, waiting for route 82.
+- Lowe's portal (user screenshot) for 422120195-A: shipped by hand 12/03 11:21 AM, carrier Metropolitan, tracking 6003 7038 1083.
+- Carrier correction (portal for 796482/797844 + Metropolitan mapping in SP_OrdersData): ON HOLD per Majid.
+- eTaskage #13 "Bug Lowes" (id 2096): comment 2946 with the full Lowe's summary.
